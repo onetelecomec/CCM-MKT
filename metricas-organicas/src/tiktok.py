@@ -55,8 +55,8 @@ class TikTok:
     def recolectar(self) -> dict[str, list[dict]]:
         hoy = date.today().isoformat()
         u = self._check(self.s.get(f"{API}/user/info/", headers=self._h(), timeout=60, params={
-            "fields": "open_id,display_name,username,follower_count,following_count,likes_count,video_count"}).json()).get("user", {})
-        cuenta = u.get("username") or u.get("display_name", "")
+            "fields": "open_id,display_name,follower_count,following_count,likes_count,video_count"}).json()).get("user", {})
+        cuenta = u.get("display_name", "")
         log.info("TikTok: @%s", cuenta)
 
         campos = "id,title,video_description,create_time,share_url,duration,view_count,like_count,comment_count,share_count"

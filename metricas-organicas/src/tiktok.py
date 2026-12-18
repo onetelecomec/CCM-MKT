@@ -7,6 +7,7 @@ armando el histórico desde que se conecta.
 from __future__ import annotations
 
 import logging
+import time
 import os
 from datetime import date, datetime, timezone
 
@@ -65,8 +66,16 @@ class TikTok:
             body = {"max_count": 20}
             if cursor:
                 body["cursor"] = cursor
-            d = self._check(self.s.post(f"{API}/video/list/", headers={**self._h(), "Content-Type": "application/json"},
-                                        params={"fields": campos}, json=body, timeout=60).json())
+            for intento in range(6):
+                r = self.s.post(f"{API}/video/list/", headers={**self._h(), "Content-Type": "application/json"},
+                                params={"fields": campos}, json=body, timeout=60).json()
+                if (r.get("error") or {}).get("code") == "rate_limit_exceeded" and intento < 5:
+                    log.warning("TikTok pide bajar el ritmo; espero %d s", 60 * (intento + 1))
+                    time.sleep(60 * (intento + 1))
+                    continue
+                break
+            d = self._check(r)
+            time.sleep(2)
             for v in d.get("videos", []):
                 videos.append({
                     "video_id": str(v["id"]),

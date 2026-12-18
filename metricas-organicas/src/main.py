@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -23,6 +24,10 @@ LLAVES = {
     "youtube_diario": ["fecha", "canal"],
     "youtube_videos": ["video_id"],
     "seguidores": ["fecha", "plataforma", "cuenta"],
+    "threads_diario": ["fecha", "usuario"],
+    "threads_posts": ["post_id"],
+    "tiktok_diario": ["fecha", "cuenta"],
+    "tiktok_videos": ["video_id"],
 }
 
 
@@ -35,7 +40,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--desde", help="AAAA-MM-DD")
     ap.add_argument("--hasta", help="AAAA-MM-DD (por defecto, ayer)")
-    ap.add_argument("--fuentes", default="meta,youtube", help="meta,youtube")
+    ap.add_argument("--fuentes", default="meta,youtube,threads,tiktok", help="meta,youtube,threads,tiktok")
     args = ap.parse_args()
 
     hasta = date.fromisoformat(args.hasta) if args.hasta else date.today() - timedelta(days=1)
@@ -75,6 +80,24 @@ def main() -> int:
         except Exception as e:
             log.exception("YouTube falló")
             errores.append(f"youtube: {e}")
+
+    if "threads" in fuentes and cfg.get("threads", {}).get("enabled") and os.environ.get("THREADS_TOKEN"):
+        try:
+            from src.threads import Threads
+            th = Threads(cfg["threads"], cfg["timezone"])
+            juntar(th.recolectar(desde, hasta, desde_posts))
+            errores.extend(f"threads {e}" for e in th.errores)
+        except Exception as e:
+            log.exception("Threads falló")
+            errores.append(f"threads: {e}")
+
+    if "tiktok" in fuentes and cfg.get("tiktok", {}).get("enabled") and os.environ.get("TIKTOK_REFRESH_TOKEN"):
+        try:
+            from src.tiktok import TikTok
+            juntar(TikTok(cfg["tiktok"]).recolectar())
+        except Exception as e:
+            log.exception("TikTok falló")
+            errores.append(f"tiktok: {e}")
 
     for nombre, filas in tablas.items():
         almacen.guardar(nombre, filas, LLAVES[nombre])

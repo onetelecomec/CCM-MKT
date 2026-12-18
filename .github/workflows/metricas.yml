@@ -15,7 +15,7 @@ on:
       fuentes:
         description: "Redes a consultar"
         required: false
-        default: "meta,youtube"
+        default: "meta,youtube,threads,tiktok"
 
 concurrency:
   group: metricas
@@ -47,9 +47,14 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
           IN_DESDE: ${{ inputs.desde }}
           IN_HASTA: ${{ inputs.hasta }}
-          IN_FUENTES: ${{ inputs.fuentes || 'meta,youtube' }}
+          IN_FUENTES: ${{ inputs.fuentes || 'meta,youtube,threads,tiktok' }}
         run: |
           ARGS=(--fuentes "$IN_FUENTES")
           if [ -n "$IN_DESDE" ]; then ARGS+=(--desde "$IN_DESDE"); fi

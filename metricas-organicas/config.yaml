@@ -74,3 +74,15 @@ youtube:
     - comments
     - shares
     - subscribersGained
+
+threads:
+  enabled: true
+  # Debe coincidir con la "URL de devolución de llamada" configurada en la app de Meta (caso de uso Threads)
+  redirect_uri: "https://www.one.com.ec/"
+  metrics: [views, likes, replies, reposts, quotes]
+
+tiktok:
+  enabled: true
+  # Debe coincidir con la "Redirect URI" de la app en TikTok for Developers (Login Kit)
+  redirect_uri: "https://www.one.com.ec/"
+  max_paginas: 50

@@ -1,0 +1,76 @@
+# Configuración general. Los secretos (tokens, llaves) NO van aquí:
+# van como "Secrets" del repositorio en GitHub (ver README).
+
+timezone: America/Guayaquil
+
+# En cada corrida diaria se vuelven a pedir los últimos N días, porque las
+# plataformas ajustan sus números durante 2-3 días. No se duplican filas.
+dias_por_defecto: 7
+
+# Las publicaciones siguen sumando vistas por semanas; en cada corrida se
+# actualizan las de los últimos N días.
+dias_publicaciones: 45
+
+meta:
+  # Versión de la API de Meta. Si Meta la retira, súbela (ej. v24.0).
+  api_version: v23.0
+
+  # Una entrada por cada página de Facebook. La cuenta de Instagram
+  # vinculada a cada página se detecta sola.
+  pages:
+    - page_id: "104772652095176"   # OneTelecom
+    # - page_id: "OTRA_PAGINA_SI_TIENES_MAS"
+
+  # Métricas diarias de la página de Facebook. Meta cambia estos nombres
+  # de vez en cuando: si una deja de existir, el script avisa y sigue con
+  # las demás, y solo hay que quitarla o reemplazarla aquí.
+  facebook_metrics:
+    - page_media_view
+    - page_total_media_view_unique
+    - page_post_engagements
+    - page_follows
+    - page_daily_follows_unique
+    - page_daily_unfollows_unique
+    - page_video_views
+
+  # Métricas diarias de la cuenta de Instagram.
+  instagram_metrics:
+    - reach
+    - views
+    - accounts_engaged
+    - total_interactions
+    - likes
+    - comments
+    - shares
+    - saves
+    - profile_views
+
+  # Métricas por publicación de Instagram.
+  instagram_post_metrics:
+    - reach
+    - views
+    - likes
+    - comments
+    - shares
+    - saved
+    - total_interactions
+
+youtube:
+  enabled: true
+  daily_metrics:
+    - views
+    - estimatedMinutesWatched
+    - averageViewDuration
+    - subscribersGained
+    - subscribersLost
+    - likes
+    - comments
+    - shares
+  video_metrics:
+    - views
+    - estimatedMinutesWatched
+    - averageViewDuration
+    - likes
+    - comments
+    - shares
+    - subscribersGained

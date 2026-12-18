@@ -200,10 +200,20 @@ class Meta:
         tablas = {k: [] for k in ("facebook_diario", "facebook_posts", "instagram_diario",
                                   "instagram_posts", "seguidores")}
         hoy = date.today().isoformat()
+        self.errores: list[str] = []
+
+        def intentar(nombre: str, fn, *args):
+            # Si una parte falla (p. ej. falta un permiso), las demás siguen
+            try:
+                tablas[nombre] += fn(*args)
+            except ErrorMeta as e:
+                log.error("Meta %s falló: %s", nombre, e)
+                self.errores.append(f"{nombre}: {e}")
+
         for p in self._paginas():
             log.info("Meta: página %s", p["name"])
-            tablas["facebook_diario"] += self.facebook_diario(p, desde, hasta)
-            tablas["facebook_posts"] += self.facebook_posts(p, desde_posts)
+            intentar("facebook_diario", self.facebook_diario, p, desde, hasta)
+            intentar("facebook_posts", self.facebook_posts, p, desde_posts)
             tablas["seguidores"].append({
                 "fecha": hoy, "plataforma": "facebook", "cuenta": p["name"],
                 "seguidores": p.get("followers_count", p.get("fan_count")), "publicaciones": "",
@@ -211,8 +221,8 @@ class Meta:
             ig = p.get("instagram_business_account")
             if ig:
                 log.info("Meta: Instagram @%s", ig.get("username"))
-                tablas["instagram_diario"] += self.instagram_diario(p, desde, hasta)
-                tablas["instagram_posts"] += self.instagram_posts(p, desde_posts)
+                intentar("instagram_diario", self.instagram_diario, p, desde, hasta)
+                intentar("instagram_posts", self.instagram_posts, p, desde_posts)
                 tablas["seguidores"].append({
                     "fecha": hoy, "plataforma": "instagram", "cuenta": ig.get("username", ""),
                     "seguidores": ig.get("followers_count"), "publicaciones": ig.get("media_count"),

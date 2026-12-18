@@ -61,7 +61,9 @@ def main() -> int:
     if "meta" in fuentes:
         try:
             from src.meta import Meta
-            juntar(Meta(cfg["meta"], cfg["timezone"]).recolectar(desde, hasta, desde_posts))
+            meta = Meta(cfg["meta"], cfg["timezone"])
+            juntar(meta.recolectar(desde, hasta, desde_posts))
+            errores.extend(f"meta {e}" for e in meta.errores)
         except Exception as e:  # una red caída no debe frenar a las demás
             log.exception("Meta falló")
             errores.append(f"meta: {e}")

@@ -1,91 +1,157 @@
-// node --test pruebas/
+// node --test pruebas/*.test.js
 const test = require('node:test'), assert = require('node:assert/strict'), crear = require('./simulador');
-const BASE = { area: 'Comercial', tipo: 'IVR', detalle: 'Cambiar saludo', solicitante: 'Ana', fecha: '' };
+const BASE = { area: 'Cobranza', tipo: 'IVR', detalle: 'Cambiar saludo', solicitante: 'Ana', email: 'ana@one.com.ec', fecha: '' };
+const MKT = 'requerimientosmkt@one.com.ec';
 function listo() {
   const s = crear(); s.fijarReloj(Date.parse('2026-12-22T15:00:00Z')); s.llamar('instalar');
-  s.clave = s.registro.join('\n').match(/ADMINISTRADOR: (\w+)/)[1];
-  s.entrar = () => s.llamar('iniciarSesion', s.clave).token;
+  s.claves = Object.fromEntries([...s.registro.join('\n').matchAll(/CLAVE DE (.+?): (\w+)/g)].map(m => [m[1], m[2]]));
+  const ids = { diego: 'Diego Cedeño', andres: 'Andrés Naranjo', veronica: 'Verónica Gómez', jesus: 'Jesús Zambrano' };
+  s.entrar = (u = 'diego') => s.llamar('iniciarSesion', u, s.claves[ids[u]]).token;
+  s.config = t => s.llamar('cargarPanel', t).config;
   return s;
 }
 
-test('cada ticket se guarda y envía un correo a requerimientosmkt', () => {
-  const s = listo(), r = s.llamar('crearTicket', { ...BASE, fecha: '2026-12-30' });
-  assert.deepEqual(r, { ok: true, id: 'MKT-0001' });
-  assert.equal(s.correos.length, 1);
-  assert.equal(s.correos[0].to, 'requerimientosmkt@one.com.ec');
-  assert.match(s.correos[0].body, /Cambiar saludo/);
-  assert.equal(s.filas()[1][10], 'Enviado');
-  s.llamar('crearTicket', { ...BASE, detalle: 'Otro' });
-  assert.match(s.correos[1].body, /También tienes pendiente:\n- MKT-0001/);
+test('los requerimientos y responsables coinciden con las tablas de Marketing', () => {
+  const s = listo(), t = s.entrar(), nombre = Object.fromEntries(s.llamar('obtenerOpciones').usuarios.map(u => [u.id, u.nombre]));
+  const real = {}; s.config(t).departamentos.forEach(d => d.tipos.forEach(x => { (real[nombre[x.responsable] || 'NADIE'] ||= []).push(x.nombre); }));
+  Object.values(real).forEach(l => l.sort());
+  const orden = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.sort()]));
+  assert.deepEqual(real, orden({
+    'Andrés Naranjo': ['Post estático', 'Diseño de post para LinkedIn', 'Comunicados de cortes fortuitos', 'Diseño de editables para reclutamiento', 'Diseño de rosetas y otros stickers', 'Renovación de habladores', 'Diseño de pie de firma'],
+    'Diego Cedeño': ['Campaña táctica de preventiva', 'Benchmarketing actual', 'Editables de planes actualizados', 'Implementación o edición de anuncios', 'Campañas de servicio al cliente', 'Retiro de encomienda en bodega', 'Creación de FanPage para asesores / distribuidores'],
+    'Jesús Zambrano': ['IVR', 'Animaciones', 'Perifoneos'],
+    'Verónica Gómez': ['Campañas de fidelización', 'Cambios en la oferta comercial', 'Revisión de presupuestos', 'Renovación de diseño de oficinas', 'Renovación de vía pública (vallas, buses y otros)', 'Brandeo de Vans, camionetas y otros vehículos', 'Actualización de material BTL y PoP'],
+    NADIE: ['Cuñas', 'Otros tipos de comunicación']
+  }));
+  assert.deepEqual(s.llamar('obtenerOpciones').departamentos.map(d => [d.nombre, d.tipos.length]),
+    [['Cobranza', 4], ['Comercial', 10], ['Operaciones', 1], ['Contact Center', 4], ['Logística y bodega', 3], ['Talento Humano', 4]]);
 });
 
-test('el detalle, el área y el tipo son obligatorios también en el servidor', () => {
+test('un ticket se asigna solo, avisa a Marketing y al responsable, y confirma al solicitante', () => {
+  const s = listo(), t = s.entrar(), c = s.config(t);
+  assert.equal(s.llamar('guardarConfiguracion', t, { ...c, correos: { jesus: 'jesus@one.com.ec' } }).ok, true);
+  assert.deepEqual(s.llamar('crearTicket', { ...BASE, fecha: '2026-12-30' }), { ok: true, id: 'MKT-0001', email: 'ana@one.com.ec', confirmado: true });
+  assert.equal(s.filas()[1][12], 'Jesús Zambrano');
+  const [aviso, conf] = s.correos;
+  assert.equal(aviso.to, MKT + ',jesus@one.com.ec'); assert.match(aviso.body, /Cambiar saludo/); assert.equal(aviso.replyTo, 'ana@one.com.ec');
+  assert.equal(conf.to, 'ana@one.com.ec'); assert.equal(conf.replyTo, MKT); assert.match(conf.body, /Responsable: Jesús Zambrano/);
+  assert.ok(!/Cambiar saludo|Ana/.test(conf.body + conf.htmlBody), 'la confirmación no repite texto libre');
+  assert.ok(!conf.body.includes('vista=admin')); assert.ok(aviso.inlineImages.logo);
+});
+
+test('el servidor exige departamento, requerimiento de ese departamento, detalle y email', () => {
   const s = listo();
-  for (const malo of [{ detalle: '  \n ' }, { detalle: null }, { area: '' }, { area: 'Otra' }, { tipo: 'X' }, { solicitante: '' },
-    { fecha: '2026-12-21' }, { fecha: '2026-02-31' }, { detalle: 'x'.repeat(4001) }, { sitioWeb: 'spam' }]) {
+  for (const malo of [{ detalle: '  \n ' }, { detalle: null }, { area: '' }, { area: 'Otra' }, { tipo: 'X' }, { tipo: 'Perifoneos' }, { solicitante: '' },
+    { email: '' }, { email: 'ana' }, { email: 'a@b.c,otro@x.com' }, { email: null }, { fecha: '2026-12-21' }, { fecha: '2026-02-31' }, { detalle: 'x'.repeat(4001) }, { sitioWeb: 'spam' }]) {
     assert.equal(s.llamar('crearTicket', { ...BASE, ...malo }).ok, false, JSON.stringify(malo).slice(0, 60));
   }
   assert.equal(s.filas().length, 1); assert.equal(s.correos.length, 0);
 });
 
-test('si el correo falla el ticket queda guardado y se puede reenviar', () => {
+test('la respuesta llega al solicitante con archivos y URL, y queda en el historial', () => {
+  const s = listo(); s.llamar('crearTicket', BASE); const t = s.entrar('jesus'); s.correos.length = 0;
+  const a = s.subir(t, 'MKT-0001', 'locución final.mp3'), g = s.subir(t, 'MKT-0001', 'video.mp4', null, 30 * 1024 * 1024);
+  assert.equal(a.ok, true); assert.equal(s.archivos[a.archivo.id].carpeta, 'MKT-0001'); assert.equal(s.archivos[a.archivo.id].acceso, 'ENLACE');
+  const r = s.llamar('responderTicket', t, 'MKT-0001', { estado: 'Terminado', mensaje: 'Listo <b>', archivos: [a.archivo.id, g.archivo.id], urls: ['https://drive.google.com/x'] });
+  assert.equal(r.enviado, true); assert.equal(r.ticket.estado, 'Terminado');
+  const m = s.correos[0];
+  assert.equal(m.to, 'ana@one.com.ec'); assert.deepEqual(m.attachments.map(x => x.getName()), ['locución final.mp3'], 'el video pesado va solo como enlace');
+  assert.match(m.body, /video\.mp4: https:\/\/drive/); assert.match(m.body, /- https:\/\/drive\.google\.com\/x/); assert.ok(m.htmlBody.includes('Listo &lt;b&gt;'));
+  const h = s.llamar('verHistorial', t, 'MKT-0001').historial;
+  assert.equal(h[0].accion, 'Cambió el estado a Terminado'); assert.equal(h[0].quien, 'Jesús Zambrano'); assert.equal(h[0].adjuntos.length, 3); assert.equal(h[1].accion, 'Creó el ticket');
+});
+
+test('solo se aceptan los formatos pedidos y archivos subidos a ese ticket', () => {
+  const s = listo(); s.llamar('crearTicket', BASE); s.llamar('crearTicket', BASE); const t = s.entrar();
+  for (const n of ['a.doc', 'a.DOCX', 'a.pdf', 'a.xls', 'a.xlsx', 'a.mp4', 'a.mp3', 'a.wav', 'a.ai']) assert.equal(s.subir(t, 'MKT-0001', n).ok, true, n);
+  for (const n of ['a.exe', 'a.pdf.js', 'pdf', '']) assert.equal(s.subir(t, 'MKT-0001', n).ok, false, n);
+  assert.equal(s.subir(t, 'MKT-0001', 'g.mp4', null, 41 * 1024 * 1024).ok, false); assert.equal(Object.values(s.archivos).at(-1).borrado, true);
+  assert.equal(s.subir('x'.repeat(72), 'MKT-0001', 'a.pdf').sesion, true);
+  const de1 = s.subir(t, 'MKT-0001', 'a.pdf').archivo.id;
+  assert.equal(s.llamar('responderTicket', t, 'MKT-0002', { estado: 'Pendiente', archivos: [de1] }).ok, false);
+  assert.equal(s.llamar('responderTicket', t, 'MKT-0001', { estado: 'Pendiente', urls: ['javascript:alert(1)'] }).ok, false);
+  assert.equal(s.llamar('responderTicket', t, 'MKT-0001', { estado: 'Pendiente' }).ok, false);
+  s.bloquearEnlace(true); assert.equal(s.archivos[s.subir(t, 'MKT-0001', 'a.pdf').archivo.id].acceso, 'DOMINIO');
+});
+
+test('un administrador delega y el nuevo responsable recibe el aviso', () => {
+  const s = listo(), t = s.entrar('jesus'); s.llamar('crearTicket', BASE); s.correos.length = 0;
+  let r = s.llamar('delegarTicket', t, 'MKT-0001', 'veronica', 'Te paso este');
+  assert.equal(r.ticket.responsable, 'Verónica Gómez'); assert.equal(r.sinCorreo, true); assert.equal(s.correos[0].to, MKT); assert.match(s.correos[0].body, /Te paso este/);
+  assert.equal(s.llamar('delegarTicket', t, 'MKT-0001', 'veronica', '').ok, false); assert.equal(s.llamar('delegarTicket', t, 'MKT-0001', 'nadie', '').ok, false);
+  s.llamar('guardarConfiguracion', t, { ...s.config(t), correos: { diego: 'diego@one.com.ec' } });
+  r = s.llamar('delegarTicket', t, 'MKT-0001', 'diego', ''); assert.equal(r.sinCorreo, false); assert.equal(s.correos[1].to, 'diego@one.com.ec,' + MKT);
+  assert.equal(s.historial().at(-1)[3], 'Delegó a Diego Cedeño');
+});
+
+test('si el correo falla nada se pierde y el aviso se puede reenviar', () => {
   const s = listo(); s.fallarCorreo(true);
-  assert.equal(s.llamar('crearTicket', BASE).ok, true);
-  assert.equal(s.filas()[1][10], 'Sin enviar');
-  s.fallarCorreo(false);
-  assert.equal(s.llamar('reenviarCorreo', s.entrar(), 'MKT-0001').ticket.correo, 'Enviado');
+  assert.equal(s.llamar('crearTicket', BASE).confirmado, false); assert.equal(s.filas()[1][10], 'Sin enviar');
+  const t = s.entrar(), r = s.llamar('responderTicket', t, 'MKT-0001', { estado: 'En proceso', mensaje: 'Hola' });
+  assert.equal(r.ok, true); assert.equal(r.enviado, false); assert.equal(s.filas()[1][7], 'En proceso');
+  s.fallarCorreo(false); assert.equal(s.llamar('reenviarCorreo', t, 'MKT-0001').ticket.correo, 'Enviado');
 });
 
 test('no se ejecutan fórmulas ni HTML que escriba un visitante', () => {
   const s = listo(); s.llamar('crearTicket', { ...BASE, detalle: '=IMPORTXML("x")', solicitante: '<img src=x>' });
-  assert.equal(s.filas()[1][4], '=IMPORTXML("x")');
-  assert.ok(!s.correos[0].htmlBody.includes('<img')); 
+  assert.equal(s.filas()[1][4], '=IMPORTXML("x")'); assert.ok(!s.correos[0].htmlBody.includes('<img src=x'));
 });
 
 test('sin sesión no se puede leer ni editar nada', () => {
   const s = listo(); s.llamar('crearTicket', BASE);
-  for (const t of [undefined, '', 'x'.repeat(72), { a: 1 }]) {
-    for (const f of ['cargarPanel', 'actualizarTicket', 'reenviarCorreo', 'guardarConfiguracion', 'cambiarClave']) {
-      const r = s.llamar(f, t === undefined ? null : t, 'MKT-0001', {}); assert.equal(r.ok, false); assert.equal(r.sesion, true);
-    }
+  for (const t of [null, '', 'x'.repeat(72), { a: 1 }]) for (const f of ['cargarPanel', 'verHistorial', 'actualizarTicket', 'delegarTicket', 'responderTicket', 'reenviarCorreo', 'guardarConfiguracion', 'cambiarClave']) {
+    const r = s.llamar(f, t, 'MKT-0001', {}); assert.equal(r.ok, false); assert.equal(r.sesion, true, f);
   }
   const n = s.correos.length;
   s.ctx.recordatorioDiario(); s.ctx.recordatorioDiario({ triggerUid: 'inventado' });
   assert.equal(s.correos.length, n, 'un visitante no puede disparar el recordatorio');
 });
 
-test('la clave se bloquea tras 10 intentos fallidos', () => {
-  const s = listo(); for (let i = 0; i < 10; i++) s.llamar('iniciarSesion', 'mala');
-  assert.match(s.llamar('iniciarSesion', s.clave).error, /Demasiados/);
+test('cada persona tiene su clave, con bloqueo tras 10 intentos', () => {
+  const s = listo(); assert.equal(new Set(Object.values(s.claves)).size, 4);
+  assert.equal(s.llamar('iniciarSesion', 'diego', s.claves['Jesús Zambrano']).ok, false);
+  for (let i = 0; i < 10; i++) s.llamar('iniciarSesion', 'andres', 'mala');
+  assert.match(s.llamar('iniciarSesion', 'andres', s.claves['Andrés Naranjo']).error, /Demasiados/); assert.ok(s.entrar('diego'));
+  const a = s.entrar('diego'), b = s.entrar('diego'), c = s.entrar('jesus');
+  assert.equal(s.llamar('cambiarClave', a, s.claves['Diego Cedeño'], 'clave-nueva-1').ok, true);
+  assert.equal(s.llamar('cargarPanel', a).yo, 'Diego Cedeño'); assert.equal(s.llamar('cargarPanel', b).sesion, true); assert.equal(s.llamar('cargarPanel', c).ok, true);
 });
 
-test('el administrador edita tickets, listas y clave', () => {
-  const s = listo(); s.llamar('crearTicket', BASE); const t = s.entrar();
-  const cambio = { ...BASE, estado: 'Terminado', notas: 'Listo', detalle: 'Nuevo' };
-  assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', { ...cambio, detalle: '' }).ok, false);
-  assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', cambio).ticket.estado, 'Terminado');
-  const conf = { areas: ['Comercial', ' comercial ', 'Legal'], tipos: ['Volantes'], correo: 'otro@one.com.ec', recordatorio: true, hora: 10 };
-  assert.deepEqual(s.llamar('guardarConfiguracion', t, conf).config.areas, ['Comercial', 'Legal']);
+test('se editan datos, departamentos y responsables', () => {
+  const s = listo(); s.llamar('crearTicket', BASE); const t = s.entrar(), c = s.config(t);
+  assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', { ...BASE, detalle: '' }).ok, false);
+  assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', { ...BASE, area: 'Operaciones' }).ok, false);
+  assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', { ...BASE, notas: 'ok' }).ticket.notas, 'ok');
+  const nuevo = [{ nombre: 'Legal', tipos: [{ nombre: ' Avisos  legales ', responsable: 'andres' }, { nombre: '', responsable: '' }] }];
+  assert.deepEqual(s.llamar('guardarConfiguracion', t, { ...c, departamentos: nuevo, hora: 10 }).config.departamentos, [{ nombre: 'Legal', tipos: [{ nombre: 'Avisos legales', responsable: 'andres' }] }]);
   assert.equal(s.activadores().length, 1); assert.equal(s.activadores()[0].hora, 10);
-  assert.deepEqual(s.llamar('obtenerOpciones').tipos, ['Volantes']);
-  // El ticket conserva un tipo que ya no está en la lista.
-  assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', cambio).ok, true);
-  assert.equal(s.llamar('guardarConfiguracion', t, { ...conf, tipos: [] }).ok, false);
-  const t2 = s.entrar();
-  assert.equal(s.llamar('cambiarClave', t, s.clave, 'clave-nueva-1').ok, true);
-  assert.equal(s.llamar('cargarPanel', t).ok, true); assert.equal(s.llamar('cargarPanel', t2).sesion, true);
-  assert.equal(s.llamar('iniciarSesion', s.clave).ok, false);
+  assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', { ...BASE, notas: 'x' }).ok, true, 'conserva un requerimiento retirado');
+  for (const malo of [{ departamentos: [] }, { departamentos: [{ nombre: 'A', tipos: [] }] }, { departamentos: [nuevo[0], nuevo[0]] }, { correo: 'x' }, { correos: { diego: 'x' } }, { hora: 30 }])
+    assert.equal(s.llamar('guardarConfiguracion', t, { ...c, ...malo }).ok, false, JSON.stringify(malo));
+});
+
+test('actualizar desde la versión anterior conserva tickets, correo y hora', () => {
+  const s = listo(), H = s.filas(); H.length = 0;
+  H.push(['N.º', 'Ingreso', 'Área', 'Requerimiento', 'Detalle', 'Solicitante', 'Fecha requerida', 'Estado', 'Notas de Marketing', 'Última actualización', 'Correo'],
+    ['MKT-0001', '2026-12-22 15:05', 'Cobranza', 'Campañas de Marketing', 'Solicito', 'Diego', '2026-12-30', 'Terminado', '', '2026-12-22 15:06', 'Enviado']);
+  Object.assign(s.props, { ULTIMO: '1', CLAVE_HASH: 'x', CLAVE_SAL: 'y', CONFIG: JSON.stringify({ areas: ['Comercial'], tipos: ['IVR'], correo: 'otro@one.com.ec', recordatorio: false, hora: 9 }) });
+  s.llamar('instalar'); const t = s.entrar(), p = s.llamar('cargarPanel', t);
+  assert.equal(H[0].length, 13); assert.equal(s.props.CLAVE_HASH, undefined); assert.equal(p.config.departamentos.length, 6); assert.equal(p.config.correo, 'otro@one.com.ec'); assert.equal(p.config.hora, 9);
+  assert.equal(p.tickets[0].estado, 'Terminado'); assert.equal(p.tickets[0].responsable, '');
+  assert.match(s.llamar('responderTicket', t, 'MKT-0001', { estado: 'Pendiente' }).error, /email/);
+  assert.equal(s.llamar('crearTicket', BASE).id, 'MKT-0002');
 });
 
 test('el recordatorio diario sale solo en días laborables y con pendientes', () => {
   const s = listo(), ev = { triggerUid: 'uid-1' };
   s.ctx.recordatorioDiario(ev); assert.equal(s.correos.length, 0);
-  s.llamar('crearTicket', { ...BASE, fecha: '2026-12-22' });
+  s.llamar('crearTicket', { ...BASE, fecha: '2026-12-22' }); s.correos.length = 0;
   s.fijarReloj(Date.parse('2026-12-23T13:00:00Z')); s.ctx.recordatorioDiario(ev);
-  assert.equal(s.correos.length, 2); assert.match(s.correos[1].subject, /1 actividad pendiente/); assert.match(s.correos[1].htmlBody, /Venció el 22\/12\/2026/);
-  s.fijarReloj(Date.parse('2026-12-26T13:00:00Z')); s.ctx.recordatorioDiario(ev); assert.equal(s.correos.length, 2);
+  assert.match(s.correos[0].subject, /1 actividad pendiente/); assert.match(s.correos[0].htmlBody, /Venció el 22\/12\/2026/); assert.match(s.correos[0].body, /Jesús Zambrano/);
+  s.fijarReloj(Date.parse('2026-12-26T13:00:00Z')); s.ctx.recordatorioDiario(ev); assert.equal(s.correos.length, 1);
 });
 
-test('repetir instalar no cambia la clave ni duplica el activador', () => {
-  const s = listo(); s.llamar('instalar'); assert.equal(s.activadores().length, 1); assert.ok(s.entrar());
+test('repetir instalar no cambia claves ni duplica nada', () => {
+  const s = listo(), n = s.registro.length; s.llamar('instalar');
+  assert.equal(s.activadores().length, 1); assert.ok(s.entrar()); assert.ok(!s.registro.slice(n).join().includes('CLAVE DE'));
 });

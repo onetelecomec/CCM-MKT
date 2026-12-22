@@ -11,7 +11,7 @@ los tickets se guardan en una hoja de Google y los correos salen solos.
 - **Panel** para cuatro administradores, cada uno con su clave: Andrés Naranjo, Diego Cedeño, Verónica Gómez
   y Jesús Zambrano. Los cuatro tienen los mismos permisos.
 - **Actualizaciones:** el administrador cambia el estado, escribe un mensaje y adjunta Word, PDF, Excel, MP4, MP3,
-  WAV, AI o URLs; al solicitante le llega por correo. Todo queda en el historial del ticket.
+  WAV, AI, JPG, PNG o URLs; al solicitante le llega por correo. Todo queda en el historial del ticket.
 - **Delegar:** cualquier administrador puede pasar un ticket a otro.
 - **Recordatorio** de pendientes de lunes a viernes a las 08:00 (se cambia o apaga en el panel).
 

@@ -35,14 +35,14 @@ const CONFIG_INICIAL = {
       ['Animaciones', 'jesus'], ['Campaña táctica de preventiva', 'diego'], ['IVR', 'jesus'], ['Post estático', 'andres']]),
     depto_('Comercial', [
       ['Actualización de material BTL y PoP', 'veronica'], ['Benchmarketing actual', 'diego'],
-      ['Cambios en la oferta comercial', 'veronica'], ['Cuñas', ''], ['Editables de planes actualizados', 'diego'],
+      ['Cambios en la oferta comercial', 'veronica'], ['Cuñas', 'jesus'], ['Editables de planes actualizados', 'diego'],
       ['Implementación o edición de anuncios', 'diego'], ['Perifoneos', 'jesus'],
       ['Renovación de diseño de oficinas', 'veronica'], ['Renovación de vía pública (vallas, buses y otros)', 'veronica'],
       ['Revisión de presupuestos', 'veronica']]),
     depto_('Operaciones', [['Comunicados de cortes fortuitos', 'andres']]),
     depto_('Contact Center', [
       ['Campañas de fidelización', 'veronica'], ['Campañas de servicio al cliente', 'diego'],
-      ['Renovación de habladores', 'andres'], ['Otros tipos de comunicación', '']]),
+      ['Renovación de habladores', 'andres'], ['Otros tipos de comunicación', 'diego']]),
     depto_('Logística y bodega', [
       ['Brandeo de Vans, camionetas y otros vehículos', 'veronica'], ['Diseño de rosetas y otros stickers', 'andres'],
       ['Retiro de encomienda en bodega', 'diego']]),
@@ -56,7 +56,7 @@ const CONFIG_INICIAL = {
   hora: 8
 };
 
-const EXTENSIONES = ['doc', 'docx', 'pdf', 'xls', 'xlsx', 'mp4', 'mp3', 'wav', 'ai'];
+const EXTENSIONES = ['doc', 'docx', 'pdf', 'xls', 'xlsx', 'mp4', 'mp3', 'wav', 'ai', 'jpg', 'jpeg', 'png'];
 const MAX_ARCHIVO = 40 * 1024 * 1024;        // Google corta las subidas en 50 MB
 const MAX_ADJUNTO_CORREO = 17 * 1024 * 1024; // en total por correo; lo demás va como enlace
 const MAX_ADJUNTOS = 10;
@@ -74,6 +74,14 @@ function instalar() {
   encabezado_(libro.getSheetByName(HOJA), COLUMNAS);
   encabezado_(libro.getSheetByName(HOJA_HISTORIAL) || libro.insertSheet(HOJA_HISTORIAL), COLUMNAS_HISTORIAL);
   const c = config_();
+  // Completa los requerimientos guardados sin responsable cuando el valor de fábrica sí tiene uno.
+  c.departamentos.forEach(function (d) {
+    const base = CONFIG_INICIAL.departamentos.filter(function (x) { return x.nombre === d.nombre; })[0];
+    d.tipos.forEach(function (t) {
+      const inicial = base && base.tipos.filter(function (x) { return x.nombre === t.nombre; })[0];
+      if (!t.responsable && inicial) t.responsable = inicial.responsable;
+    });
+  });
   props.setProperty('CONFIG', JSON.stringify(c));
   carpeta_();
   programarRecordatorio_(c);
@@ -261,7 +269,7 @@ function subirAdjunto(form) {
     if (!blob || typeof blob.getName !== 'function' || !blob.getName()) fallar_('No se recibió el archivo.');
     const nombre = blob.getName().replace(/[\u0000-\u001f|\\/]+/g, ' ').trim().slice(-120);
     const extension = (nombre.match(/\.([a-z0-9]+)$/i) || ['', ''])[1].toLowerCase();
-    if (EXTENSIONES.indexOf(extension) < 0) fallar_('"' + nombre + '" no es un formato permitido (Word, PDF, Excel, MP4, MP3, WAV o AI).');
+    if (EXTENSIONES.indexOf(extension) < 0) fallar_('"' + nombre + '" no es un formato permitido (Word, PDF, Excel, MP4, MP3, WAV, AI, JPG o PNG).');
     const archivo = carpetaTicket_(id).createFile(blob.setName(nombre));
     if (archivo.getSize() > MAX_ARCHIVO) {
       archivo.setTrashed(true);
@@ -1035,7 +1043,7 @@ function paginaHtml_() {
   "            <button type=\"button\" class=\"boton sec\" id=\"rAgregar\">Agregar URL</button>",
   "          </div>",
   "          <input type=\"file\" id=\"rArchivos\" multiple hidden>",
-  "          <p class=\"ayuda\">Word, PDF, Excel, MP4, MP3, WAV o AI, hasta 40 MB cada uno. Si pesa más, compártelo con una URL.</p>",
+  "          <p class=\"ayuda\">Word, PDF, Excel, MP4, MP3, WAV, AI, JPG o PNG, hasta 40 MB cada uno. Si pesa más, compártelo con una URL.</p>",
   "        </div>",
   "        <p class=\"error\" id=\"errorResponder\" role=\"alert\" style=\"margin:0\" hidden></p>",
   "        <div><button class=\"boton\" id=\"rEnviar\">Enviar actualización</button></div>",

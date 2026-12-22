@@ -18,10 +18,9 @@ test('los requerimientos y responsables coinciden con las tablas de Marketing', 
   const orden = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.sort()]));
   assert.deepEqual(real, orden({
     'Andrés Naranjo': ['Post estático', 'Diseño de post para LinkedIn', 'Comunicados de cortes fortuitos', 'Diseño de editables para reclutamiento', 'Diseño de rosetas y otros stickers', 'Renovación de habladores', 'Diseño de pie de firma'],
-    'Diego Cedeño': ['Campaña táctica de preventiva', 'Benchmarketing actual', 'Editables de planes actualizados', 'Implementación o edición de anuncios', 'Campañas de servicio al cliente', 'Retiro de encomienda en bodega', 'Creación de FanPage para asesores / distribuidores'],
-    'Jesús Zambrano': ['IVR', 'Animaciones', 'Perifoneos'],
-    'Verónica Gómez': ['Campañas de fidelización', 'Cambios en la oferta comercial', 'Revisión de presupuestos', 'Renovación de diseño de oficinas', 'Renovación de vía pública (vallas, buses y otros)', 'Brandeo de Vans, camionetas y otros vehículos', 'Actualización de material BTL y PoP'],
-    NADIE: ['Cuñas', 'Otros tipos de comunicación']
+    'Diego Cedeño': ['Campaña táctica de preventiva', 'Benchmarketing actual', 'Editables de planes actualizados', 'Implementación o edición de anuncios', 'Campañas de servicio al cliente', 'Retiro de encomienda en bodega', 'Creación de FanPage para asesores / distribuidores', 'Otros tipos de comunicación'],
+    'Jesús Zambrano': ['IVR', 'Animaciones', 'Perifoneos', 'Cuñas'],
+    'Verónica Gómez': ['Campañas de fidelización', 'Cambios en la oferta comercial', 'Revisión de presupuestos', 'Renovación de diseño de oficinas', 'Renovación de vía pública (vallas, buses y otros)', 'Brandeo de Vans, camionetas y otros vehículos', 'Actualización de material BTL y PoP']
   }));
   assert.deepEqual(s.llamar('obtenerOpciones').departamentos.map(d => [d.nombre, d.tipos.length]),
     [['Cobranza', 4], ['Comercial', 10], ['Operaciones', 1], ['Contact Center', 4], ['Logística y bodega', 3], ['Talento Humano', 4]]);
@@ -63,7 +62,7 @@ test('la respuesta llega al solicitante con archivos y URL, y queda en el histor
 
 test('solo se aceptan los formatos pedidos y archivos subidos a ese ticket', () => {
   const s = listo(); s.llamar('crearTicket', BASE); s.llamar('crearTicket', BASE); const t = s.entrar();
-  for (const n of ['a.doc', 'a.DOCX', 'a.pdf', 'a.xls', 'a.xlsx', 'a.mp4', 'a.mp3', 'a.wav', 'a.ai']) assert.equal(s.subir(t, 'MKT-0001', n).ok, true, n);
+  for (const n of ['a.doc', 'a.DOCX', 'a.pdf', 'a.xls', 'a.xlsx', 'a.mp4', 'a.mp3', 'a.wav', 'a.ai', 'a.JPG', 'a.jpeg', 'a.png']) assert.equal(s.subir(t, 'MKT-0001', n).ok, true, n);
   for (const n of ['a.exe', 'a.pdf.js', 'pdf', '']) assert.equal(s.subir(t, 'MKT-0001', n).ok, false, n);
   assert.equal(s.subir(t, 'MKT-0001', 'g.mp4', null, 41 * 1024 * 1024).ok, false); assert.equal(Object.values(s.archivos).at(-1).borrado, true);
   assert.equal(s.subir('x'.repeat(72), 'MKT-0001', 'a.pdf').sesion, true);
@@ -149,6 +148,13 @@ test('el recordatorio diario sale solo en días laborables y con pendientes', ()
   s.fijarReloj(Date.parse('2026-12-23T13:00:00Z')); s.ctx.recordatorioDiario(ev);
   assert.match(s.correos[0].subject, /1 actividad pendiente/); assert.match(s.correos[0].htmlBody, /Venció el 22\/12\/2026/); assert.match(s.correos[0].body, /Jesús Zambrano/);
   s.fijarReloj(Date.parse('2026-12-26T13:00:00Z')); s.ctx.recordatorioDiario(ev); assert.equal(s.correos.length, 1);
+});
+
+test('instalar completa responsables vacíos sin tocar los cambiados', () => {
+  const s = listo(), c = JSON.parse(s.props.CONFIG), tipo = n => c.departamentos.flatMap(d => d.tipos).find(x => x.nombre === n);
+  tipo('Cuñas').responsable = ''; tipo('IVR').responsable = 'andres'; s.props.CONFIG = JSON.stringify(c); s.llamar('instalar');
+  const f = s.config(s.entrar()).departamentos.flatMap(d => d.tipos), de = n => f.find(x => x.nombre === n).responsable;
+  assert.equal(de('Cuñas'), 'jesus'); assert.equal(de('IVR'), 'andres');
 });
 
 test('repetir instalar no cambia claves ni duplica nada', () => {

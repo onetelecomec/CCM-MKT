@@ -7,6 +7,8 @@ los tickets se guardan en una hoja de Google y los correos salen solos.
   email y fecha opcional. Todo es obligatorio salvo la fecha.
 - **Asignación automática:** cada requerimiento tiene un responsable. Los valores de fábrica están en
   `CONFIG_INICIAL` (`Codigo.gs`) y se cambian desde el panel.
+- **Cupo por día:** cuando un día ya tiene 2 requerimientos (se cambia en el panel) se bloquea en el calendario del
+  formulario. Los cancelados liberan su cupo. Los administradores sí pueden mover un ticket a un día completo.
 - **Correos:** cada ticket avisa a `requerimientosmkt@one.com.ec` y al responsable, y confirma al solicitante.
 - **Panel** para cuatro administradores, cada uno con su clave: Andrés Naranjo, Diego Cedeño, Verónica Gómez
   y Jesús Zambrano. Los cuatro tienen los mismos permisos.

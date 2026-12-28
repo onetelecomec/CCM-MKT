@@ -30,7 +30,7 @@ h2{font-size:20px;font-weight:600;color:var(--azul);margin:0}
 form.pedido{margin-top:40px;display:grid;gap:36px}
 .etiqueta{display:block;font-weight:600;font-size:17px;color:var(--azul);margin-bottom:10px;padding:0}
 .opcional{font-weight:300;color:var(--gris);font-size:15px}
-input[type=text],input[type=date],input[type=email],input[type=password],input[type=search],select,textarea{
+input[type=text],input[type=number],input[type=date],input[type=email],input[type=password],input[type=search],select,textarea{
   width:100%;padding:11px 14px;border:1.5px solid var(--linea);border-radius:10px;background:#fff;min-height:48px}
 select{appearance:none;padding-right:36px;text-overflow:ellipsis;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23005289' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center}
 textarea{resize:vertical;min-height:160px;display:block}
@@ -51,6 +51,23 @@ select:disabled{background-color:var(--suave);cursor:not-allowed}
 .listo{margin-top:40px;background:var(--azul);color:#fff;border-radius:20px;padding:32px}
 .listo h2{color:#fff;font-size:26px;font-weight:800;margin-bottom:8px}
 .listo p{margin:0 0 24px;max-width:52ch}
+
+[data-campo=fecha]{position:relative}
+.campo{width:100%;min-height:48px;padding:11px 14px;border:1.5px solid var(--linea);border-radius:10px;background:#fff;text-align:left;color:var(--gris)}
+.campo.lleno{color:var(--tinta)}.campo:hover{border-color:var(--azul)}.campo:disabled{background:var(--suave);cursor:default}
+.malo .campo{border-color:var(--magenta)}
+.calendario{position:absolute;z-index:5;top:calc(100% + 6px);left:0;width:min(340px,calc(100vw - 36px));background:#fff;border:1.5px solid var(--linea);border-radius:16px;padding:14px;box-shadow:0 16px 48px rgba(0,50,90,.2)}
+.mes{display:flex;justify-content:space-between;align-items:center;color:var(--azul);margin-bottom:6px}
+.mes button{width:44px;height:44px;border:0;background:none;border-radius:10px;font-size:26px;line-height:1;color:var(--azul)}
+.mes button:hover{background:var(--suave)}.mes button:disabled{opacity:.3;background:none;cursor:default}
+.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.semana{color:var(--gris);font-size:14px;padding:4px 0}
+.dias button{border:0;background:none;border-radius:10px;height:42px;padding:0}
+.dias button:hover{background:var(--rosa)}
+.dias button:disabled{color:#7d92a5;background:none;cursor:not-allowed}
+.dias button.completo{text-decoration:line-through;text-decoration-thickness:2px;background:#eceff2;color:#5d6f80}
+.dias button[aria-pressed=true]{background:var(--magenta);color:#fff;font-weight:600}
+.calendario .enlace{margin:4px 0 -4px -12px}
 
 /* Panel */
 #vistaAdmin{padding-top:12px;padding-bottom:72px}
@@ -173,8 +190,16 @@ summary+form{margin-top:18px}
     </div>
     <div class="mitades">
       <div data-campo="fecha">
-        <label class="etiqueta" for="fecha">¿Para cuándo? <span class="opcional">(opcional)</span></label>
-        <input type="date" id="fecha" name="fecha">
+        <span class="etiqueta" id="fechaEtiqueta">¿Para cuándo? <span class="opcional">(opcional)</span></span>
+        <input type="hidden" id="fecha" name="fecha">
+        <button type="button" class="campo" id="fechaBoton" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="fechaEtiqueta fechaBoton" disabled>Elige un día</button>
+        <div class="calendario" id="calendario" role="dialog" aria-label="Elige un día" hidden>
+          <div class="mes"><button type="button" id="mesAntes" aria-label="Mes anterior">‹</button><strong id="mesNombre" aria-live="polite"></strong><button type="button" id="mesDespues" aria-label="Mes siguiente">›</button></div>
+          <p class="ayuda" style="margin:0 0 6px;text-align:center" id="hayLlenos">Los días tachados ya están completos.</p>
+          <div class="dias semana" aria-hidden="true"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+          <div class="dias" id="dias"></div>
+          <button type="button" class="enlace" id="fechaQuitar">Quitar fecha</button>
+        </div>
       </div>
     </div>
     <label class="trampa" aria-hidden="true">Sitio web <input type="text" name="sitioWeb" tabindex="-1" autocomplete="off"></label>
@@ -246,6 +271,7 @@ summary+form{margin-top:18px}
           <h2>Avisos generales</h2>
           <div><label class="etiqueta" for="cCorreo">Correo que recibe todos los tickets</label><input type="email" id="cCorreo"></div>
           <label class="casilla"><input type="checkbox" id="cRec"> <span>Enviar un recordatorio de pendientes de lunes a viernes</span></label>
+          <div><label class="etiqueta" for="cMax">Máximo de requerimientos para un mismo día</label><input type="number" id="cMax" min="0" max="50" step="1"><p class="ayuda">Al llegar al máximo, ese día se bloquea en el formulario. Con 0 no hay límite.</p></div>
           <div id="cajaHora"><label class="etiqueta" for="cHora">Hora del recordatorio</label><select id="cHora"></select></div>
         </section>
         <div class="guardar"><button class="boton">Guardar configuración</button><p class="error" id="errorConfig" role="alert" style="margin:0" hidden></p></div>
@@ -359,8 +385,7 @@ summary+form{margin-top:18px}
     document.querySelector('header').classList.toggle('angosto', !admin); $('vistaForm').hidden = admin; $('vistaAdmin').hidden = !admin;
     $('irOtra').textContent = admin ? 'Ir al formulario' : 'Administración';
     $('irOtra').onclick = function () { ver(admin ? 'form' : 'admin'); };
-    if (!admin && !$('listo').hidden) $('otro').onclick();
-    opciones();
+    if (!admin && !$('listo').hidden) $('otro').onclick(); else opciones();
     if (admin) { if (token) cargar(); else mostrarIngreso(); }
     window.scrollTo(0, 0);
   }
@@ -382,9 +407,62 @@ summary+form{margin-top:18px}
       llenar($('area'), [['', 'Selecciona tu departamento']].concat(deptos.map(function (d) { return par(d.nombre); })), $('area').value);
       pintarTipos($('tipo').value);
       llenar($('quien'), [['', 'Selecciona tu nombre']].concat(r.usuarios.map(function (u) { return [u.id, u.nombre]; })), $('quien').value);
-      $('fecha').min = r.hoy; maxDetalle = r.maxDetalle;
+      hoy = r.hoy; llenos = r.diasLlenos; maxDetalle = r.maxDetalle; $('fechaBoton').disabled = false;
+      if (llenos.indexOf($('fecha').value) >= 0) { ponerFecha(''); marcar('fecha', 'El día que elegiste ya se completó. Elige otro.'); }
+      if (!$('calendario').hidden) pintarMes();
     }).catch(function (e) { error('errorEnvio', e.message + ' Recarga la página.'); error('errorClave', e.message + ' Recarga la página.'); });
   }
+
+  /* Calendario propio: el del navegador no permite bloquear días sueltos. Las fechas se calculan en UTC para que no se corran. */
+  var hoy = '', llenos = [], mes = '';
+  function dia(f) { return new Date(f + 'T00:00:00Z'); }
+  function iso(d) { return d.toISOString().slice(0, 10); }
+  function sumarMeses(m, n) { var d = dia(m + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return iso(d).slice(0, 7); }
+  function enLetras(f, o) { o.timeZone = 'UTC'; return dia(f).toLocaleDateString('es-EC', o); }
+  function ponerFecha(f) {
+    $('fecha').value = f; $('fechaBoton').classList.toggle('lleno', !!f);
+    $('fechaBoton').textContent = f ? enLetras(f, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'Elige un día';
+    marcar('fecha', '');
+  }
+  function pintarMes() {
+    var d = dia(mes + '-01'), celdas = [], hayLlenos = false;
+    $('mesNombre').textContent = enLetras(mes + '-01', { month: 'long', year: 'numeric' });
+    $('mesAntes').disabled = mes <= hoy.slice(0, 7); $('mesDespues').disabled = mes >= sumarMeses(hoy.slice(0, 7), 12);
+    for (; iso(d).slice(0, 7) === mes; d.setUTCDate(d.getUTCDate() + 1)) {
+      var f = iso(d), b = el('button', '', d.getUTCDate()), completo = llenos.indexOf(f) >= 0;
+      b.type = 'button'; b.dataset.f = f; b.disabled = f < hoy || completo;
+      b.setAttribute('aria-label', enLetras(f, { weekday: 'long', day: 'numeric', month: 'long' }) + (completo ? ', completo' : ''));
+      b.setAttribute('aria-pressed', f === $('fecha').value);
+      if (completo) { b.className = 'completo'; b.title = 'Día completo'; hayLlenos = true; }
+      if (!celdas.length) b.style.gridColumnStart = (d.getUTCDay() + 6) % 7 + 1;
+      celdas.push(b);
+    }
+    $('dias').replaceChildren.apply($('dias'), celdas);
+    $('hayLlenos').hidden = !hayLlenos; $('fechaQuitar').hidden = !$('fecha').value;
+  }
+  function abrirCalendario(abrir) {
+    $('calendario').hidden = !abrir; $('fechaBoton').setAttribute('aria-expanded', abrir);
+    if (!abrir) return;
+    mes = ($('fecha').value || hoy).slice(0, 7); pintarMes();
+    var b = $('dias').querySelector('[aria-pressed=true]') || $('dias').querySelector('button:enabled');
+    if (b) b.focus({ preventScroll: true });
+    $('calendario').scrollIntoView({ block: 'nearest' });
+  }
+  $('fechaBoton').onclick = function () { abrirCalendario($('calendario').hidden); };
+  $('mesAntes').onclick = function () { mes = sumarMeses(mes, -1); pintarMes(); };
+  $('mesDespues').onclick = function () { mes = sumarMeses(mes, 1); pintarMes(); };
+  $('fechaQuitar').onclick = function () { ponerFecha(''); abrirCalendario(false); $('fechaBoton').focus(); };
+  $('dias').onclick = function (e) { var b = e.target.closest('button'); if (b) { ponerFecha(b.dataset.f); abrirCalendario(false); $('fechaBoton').focus(); } };
+  $('dias').onkeydown = function (e) {
+    var paso = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key], l = [].slice.call($('dias').children), i = l.indexOf(e.target);
+    if (!paso || i < 0) return;
+    e.preventDefault();
+    for (i += paso; l[i] && l[i].disabled; i += paso);
+    if (l[i]) l[i].focus();
+  };
+  $('calendario').addEventListener('keydown', function (e) { if (e.key === 'Escape') { abrirCalendario(false); $('fechaBoton').focus(); } });
+  document.addEventListener('pointerdown', function (e) { if (!$('calendario').hidden && !e.target.closest('[data-campo=fecha]')) abrirCalendario(false); });
+
   function marcar(campo, mensaje) {
     var caja = document.querySelector('[data-campo=' + campo + ']'), p = caja.querySelector('.error');
     caja.classList.toggle('malo', !!mensaje);
@@ -399,8 +477,7 @@ summary+form{margin-top:18px}
       tipo: v('tipo') || !v('area') ? '' : 'Selecciona qué necesitas.',
       detalle: !v('detalle') ? 'Escribe el detalle; es obligatorio.' : v('detalle').length > maxDetalle ? 'El detalle admite hasta ' + maxDetalle + ' caracteres.' : '',
       solicitante: v('solicitante') ? '' : 'Escribe tu nombre.',
-      email: !v('email') ? 'Escribe tu email.' : $('email').validity.valid && /\.[^.@]+$/.test(v('email')) ? '' : 'Revisa el email; parece incompleto.',
-      fecha: $('fecha').validity.badInput ? 'Completa la fecha o déjala vacía.' : $('fecha').validity.rangeUnderflow ? 'La fecha no puede ser anterior a hoy.' : ''
+      email: !v('email') ? 'Escribe tu email.' : $('email').validity.valid && /\.[^.@]+$/.test(v('email')) ? '' : 'Revisa el email; parece incompleto.'
     };
     Object.keys(m).forEach(function (k) { marcar(k, m[k]); });
     var primero = Object.keys(m).filter(function (k) { return m[k]; })[0];
@@ -420,13 +497,13 @@ summary+form{margin-top:18px}
     llamar('crearTicket', d).then(function (r) {
       $('numero').textContent = r.id;
       $('textoListo').textContent = r.confirmado ? 'Enviamos la confirmación a ' + r.email + '. Ahí también recibirás las novedades. Si no la ves, revisa en spam.' : 'Marketing ya tiene tu requerimiento, pero no pudimos enviarte la confirmación. Anota este número.'; $('pedido').hidden = true; $('listo').hidden = false; $('listo').focus();
-    }).catch(function (x) { error('errorEnvio', x.message); }).finally(soltar);
+    }).catch(function (x) { error('errorEnvio', x.message); if (d.fecha) opciones(); }).finally(soltar);
   });
   $('otro').onclick = function () {
     // Se conservan departamento, nombre y email: normalmente es la misma persona.
-    $('detalle').value = ''; $('fecha').value = '';
+    $('detalle').value = ''; ponerFecha('');
     $('tipo').value = '';
-    $('listo').hidden = true; $('pedido').hidden = false; window.scrollTo(0, 0);
+    $('listo').hidden = true; $('pedido').hidden = false; window.scrollTo(0, 0); opciones();
   };
 
   /* ── Panel ── */
@@ -665,7 +742,7 @@ summary+form{margin-top:18px}
       var d = el('div'), l = el('label', 'etiqueta', u.nombre), i = el('input');
       i.type = 'email'; i.id = 'correo-' + u.id; l.htmlFor = i.id; i.value = c.correos[u.id] || ''; d.append(l, i); return d;
     }));
-    $('cCorreo').value = c.correo; $('cRec').checked = c.recordatorio; $('cajaHora').hidden = !c.recordatorio;
+    $('cCorreo').value = c.correo; $('cMax').value = c.maxPorDia; $('cRec').checked = c.recordatorio; $('cajaHora').hidden = !c.recordatorio;
     var h = []; for (var i = 0; i < 24; i++) h.push([String(i), ('0' + i).slice(-2) + ':00']);
     llenar($('cHora'), h, String(c.hora));
   }
@@ -678,7 +755,7 @@ summary+form{margin-top:18px}
   $('config').addEventListener('submit', function (e) {
     e.preventDefault(); error('errorConfig');
     var soltar = ocupar($('config').querySelector('.guardar .boton'), 'Guardando…');
-    llamar('guardarConfiguracion', token, { departamentos: leerDeptos(), correos: datos.usuarios.reduce(function (o, u) { o[u.id] = $('correo-' + u.id).value; return o; }, {}), correo: $('cCorreo').value, recordatorio: $('cRec').checked, hora: Number($('cHora').value) })
+    llamar('guardarConfiguracion', token, { departamentos: leerDeptos(), correos: datos.usuarios.reduce(function (o, u) { o[u.id] = $('correo-' + u.id).value; return o; }, {}), correo: $('cCorreo').value, maxPorDia: $('cMax').value === '' ? -1 : Number($('cMax').value), recordatorio: $('cRec').checked, hora: Number($('cHora').value) })
       .then(function (r) { datos.config = r.config; pintarConfig(); filtros(); pintar(); avisar('Configuración guardada'); })
       .catch(function (x) { error('errorConfig', x.message); }).finally(soltar);
   });

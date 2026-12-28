@@ -53,7 +53,8 @@ const CONFIG_INICIAL = {
   correo: 'requerimientosmkt@one.com.ec',
   correos: {}, // correo de cada administrador, por id
   recordatorio: true,
-  hora: 8
+  hora: 8,
+  maxPorDia: 2 // requerimientos con la misma fecha requerida; 0 = sin límite
 };
 
 const EXTENSIONES = ['doc', 'docx', 'pdf', 'xls', 'xlsx', 'mp4', 'mp3', 'wav', 'ai', 'jpg', 'jpeg', 'png'];
@@ -120,7 +121,7 @@ function obtenerOpciones() {
       departamentos: config_().departamentos.map(function (d) {
         return { nombre: d.nombre, tipos: d.tipos.map(function (t) { return t.nombre; }) };
       }),
-      usuarios: USUARIOS, hoy: hoy_(), maxDetalle: MAX_DETALLE
+      usuarios: USUARIOS, hoy: hoy_(), maxDetalle: MAX_DETALLE, diasLlenos: diasLlenos_()
     };
   });
 }
@@ -144,6 +145,8 @@ function crearTicket(datos) {
     if (fecha && fecha < hoy_()) fallar_('La fecha requerida no puede ser anterior a hoy.');
 
     const ticket = conCandado_(function () {
+      // Dentro del candado: dos personas no pueden tomar a la vez el último cupo de un día.
+      if (fecha && diasLlenos_().indexOf(fecha) >= 0) fallar_('El ' + fechaCorta_(fecha) + ' ya está completo. Elige otro día.');
       limitarIngresos_();
       const props = PropertiesService.getScriptProperties();
       const n = Number(props.getProperty('ULTIMO') || 0) + 1;
@@ -350,9 +353,10 @@ function guardarConfiguracion(token, nueva) {
       if (correo) correos[u.id] = correo;
     });
     const c = { departamentos: departamentos_(n.departamentos), correo: texto_(n.correo).toLowerCase(), correos: correos,
-      recordatorio: n.recordatorio === true, hora: Number(n.hora) };
+      recordatorio: n.recordatorio === true, hora: Number(n.hora), maxPorDia: typeof n.maxPorDia === 'number' ? n.maxPorDia : NaN };
     if (!esCorreo_(c.correo)) fallar_('El correo de avisos no es válido.');
     if (!(c.hora >= 0 && c.hora <= 23 && c.hora % 1 === 0)) fallar_('La hora no es válida.');
+    if (!(c.maxPorDia >= 0 && c.maxPorDia <= 50 && c.maxPorDia % 1 === 0)) fallar_('El máximo por día debe ser un número entre 0 y 50.');
     const json = JSON.stringify(c);
     // Google admite 9 KB por propiedad; las tildes ocupan 2 bytes.
     if (unescape(encodeURIComponent(json)).length > 8800) fallar_('La lista es demasiado larga. Acorta o quita algunos requerimientos.');
@@ -540,6 +544,16 @@ function hoja_(nombre) {
 function filas_(nombre, columnas) {
   const h = hoja_(nombre), ultima = h.getLastRow();
   return ultima < 2 ? [] : h.getRange(2, 1, ultima - 1, columnas).getDisplayValues();
+}
+
+/** Días, desde hoy, que ya no admiten requerimientos. Los tickets cancelados liberan su cupo. */
+function diasLlenos_() {
+  const maximo = config_().maxPorDia, hoy = hoy_(), cuenta = {};
+  if (!maximo) return [];
+  leerTickets_().forEach(function (t) {
+    if (t.fecha >= hoy && t.estado !== 'Cancelado') cuenta[t.fecha] = (cuenta[t.fecha] || 0) + 1;
+  });
+  return Object.keys(cuenta).filter(function (f) { return cuenta[f] >= maximo; }).sort();
 }
 
 function leerTickets_() {

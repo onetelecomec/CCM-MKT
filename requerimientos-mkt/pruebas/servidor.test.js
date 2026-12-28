@@ -159,6 +159,20 @@ test('instalar completa responsables vacíos sin tocar los cambiados', () => {
   assert.equal(de('Cuñas'), 'jesus'); assert.equal(de('IVR'), 'andres');
 });
 
+test('un día con dos requerimientos se bloquea', () => {
+  const s = listo(), t = s.entrar(), f = '2026-12-30', pedir = fecha => s.llamar('crearTicket', { ...BASE, fecha }), llenos = () => s.llamar('obtenerOpciones').diasLlenos;
+  pedir(f); assert.deepEqual(llenos(), []); pedir(f); assert.deepEqual(llenos(), [f]);
+  assert.match(pedir(f).error, /30\/12\/2026 ya está completo/); assert.equal(s.filas().length, 3);
+  assert.equal(pedir('2026-12-31').id, 'MKT-0003', 'un rechazo no gasta número'); for (let i = 0; i < 3; i++) assert.equal(pedir('').ok, true, 'sin fecha no hay límite');
+  s.llamar('responderTicket', t, 'MKT-0001', { estado: 'Terminado' }); assert.deepEqual(llenos(), [f], 'terminado sigue ocupando el día');
+  s.llamar('responderTicket', t, 'MKT-0001', { estado: 'Cancelado' }); assert.deepEqual(llenos(), []);
+  const c = s.config(t); assert.equal(c.maxPorDia, 2);
+  for (const malo of [-1, 1.5, 'x', undefined, null, '', 51]) assert.equal(s.llamar('guardarConfiguracion', t, { ...c, maxPorDia: malo }).ok, false);
+  s.llamar('guardarConfiguracion', t, { ...c, maxPorDia: 1 }); assert.deepEqual(llenos(), [f, '2026-12-31']);
+  s.llamar('guardarConfiguracion', t, { ...c, maxPorDia: 0 }); assert.deepEqual(llenos(), []);
+  const vieja = JSON.parse(s.props.CONFIG); delete vieja.maxPorDia; s.props.CONFIG = JSON.stringify(vieja); assert.equal(s.config(t).maxPorDia, 2, 'sin ejecutar instalar');
+});
+
 test('repetir instalar no cambia claves ni duplica nada', () => {
   const s = listo(), n = s.registro.length; s.llamar('instalar');
   assert.equal(s.activadores().length, 1); assert.ok(s.entrar()); assert.ok(!s.registro.slice(n).join().includes('CLAVE DE'));

@@ -76,10 +76,12 @@ test('solo se aceptan los formatos pedidos y archivos subidos a ese ticket', () 
 test('un administrador delega y el nuevo responsable recibe el aviso', () => {
   const s = listo(), t = s.entrar('jesus'); s.llamar('crearTicket', BASE); s.correos.length = 0;
   let r = s.llamar('delegarTicket', t, 'MKT-0001', 'veronica', 'Te paso este');
-  assert.equal(r.ticket.responsable, 'Verónica Gómez'); assert.equal(r.sinCorreo, true); assert.equal(s.correos[0].to, MKT); assert.match(s.correos[0].body, /Te paso este/);
+  assert.equal(r.ticket.responsable, 'Verónica Gómez'); assert.equal(r.sinCorreo, true); assert.equal(s.correos.length, 0, 'sin correo registrado no se avisa al general');
   assert.equal(s.llamar('delegarTicket', t, 'MKT-0001', 'veronica', '').ok, false); assert.equal(s.llamar('delegarTicket', t, 'MKT-0001', 'nadie', '').ok, false);
   s.llamar('guardarConfiguracion', t, { ...s.config(t), correos: { diego: 'diego@one.com.ec' } });
-  r = s.llamar('delegarTicket', t, 'MKT-0001', 'diego', ''); assert.equal(r.sinCorreo, false); assert.equal(s.correos[1].to, 'diego@one.com.ec,' + MKT);
+  r = s.llamar('delegarTicket', t, 'MKT-0001', 'diego', 'Te paso este'); assert.equal(r.sinCorreo, false); assert.equal(r.enviado, true);
+  assert.equal(s.correos.length, 1); assert.equal(s.correos[0].to, 'diego@one.com.ec', 'sin copia al correo general'); assert.ok(!s.correos[0].cc && !s.correos[0].bcc);
+  assert.match(s.correos[0].body, /Te paso este/); assert.match(s.correos[0].body, /Estado: Pendiente/);
   assert.equal(s.historial().at(-1)[3], 'Delegó a Diego Cedeño');
 });
 

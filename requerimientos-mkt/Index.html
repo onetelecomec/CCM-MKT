@@ -544,8 +544,8 @@ summary+form{margin-top:18px}
     var soltar = ocupar($('delegar').querySelector('button'), 'Delegando…');
     llamar('delegarTicket', token, abierto.id, $('dUsuario').value, $('dNota').value).then(function (r) {
       $('dNota').value = ''; reemplazar(r.ticket); historial();
-      if (!r.enviado) error('errorDelegar', 'Se delegó, pero no se pudo enviar el correo de aviso.');
-      else if (r.sinCorreo) error('errorDelegar', 'Se delegó. ' + r.ticket.responsable + ' no tiene correo registrado; agrégalo en Configuración para que reciba los avisos.');
+      if (r.sinCorreo) error('errorDelegar', 'Se delegó, pero ' + r.ticket.responsable + ' no recibió aviso porque no tiene correo registrado. Agrégalo en Configuración.');
+      else if (!r.enviado) error('errorDelegar', 'Se delegó, pero no se pudo enviar el correo de aviso.');
       else avisar('Delegado a ' + r.ticket.responsable);
     }).catch(function (x) { error('errorDelegar', x.message); }).finally(soltar);
   });

@@ -243,10 +243,11 @@ function delegarTicket(token, id, usuario, nota) {
       return { responsable: u.nombre };
     });
     const correoUsuario = config_().correos[u.id];
-    const enviado = intentar_('Delegación de ' + id, function () {
+    // Solo a quien recibe el ticket: el correo general ya tuvo el aviso cuando se creó.
+    const enviado = !!correoUsuario && intentar_('Delegación de ' + id, function () {
       const datos = datosTicket_(nuevo);
       enviar_({
-        para: [correoUsuario, config_().correo], asunto: nuevo.id + ' delegado a ' + u.nombre + ' · ' + nuevo.tipo,
+        para: [correoUsuario], asunto: nuevo.id + ' delegado a ' + u.nombre + ' · ' + nuevo.tipo,
         titulo: nuevo.id + ': nuevo responsable', panel: true,
         html: parrafo_(yo.nombre + ' delegó este requerimiento a ' + u.nombre + '.') + (comentario ? cita_(comentario) : '') + ficha_(datos),
         plano: yo.nombre + ' delegó este requerimiento a ' + u.nombre + '.\n' + (comentario ? '\n' + comentario + '\n' : '') + '\n' + plano_(datos)

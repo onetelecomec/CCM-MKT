@@ -143,13 +143,24 @@ test('actualizar desde la versión anterior conserva tickets, correo y hora', ()
   assert.equal(s.llamar('crearTicket', BASE).id, 'MKT-0002');
 });
 
-test('el recordatorio diario sale solo en días laborables y con pendientes', () => {
-  const s = listo(), ev = { triggerUid: 'uid-1' };
-  s.ctx.recordatorioDiario(ev); assert.equal(s.correos.length, 0);
-  s.llamar('crearTicket', { ...BASE, fecha: '2026-12-22' }); s.correos.length = 0;
-  s.fijarReloj(Date.parse('2026-12-23T13:00:00Z')); s.ctx.recordatorioDiario(ev);
-  assert.match(s.correos[0].subject, /1 actividad pendiente/); assert.match(s.correos[0].htmlBody, /Venció el 22\/12\/2026/); assert.match(s.correos[0].body, /Jesús Zambrano/);
-  s.fijarReloj(Date.parse('2026-12-26T13:00:00Z')); s.ctx.recordatorioDiario(ev); assert.equal(s.correos.length, 1);
+test('el recordatorio sale una vez por semana, el lunes, y solo con pendientes', () => {
+  const s = listo(), dias = (desde, n) => { // simula el activador diario y devuelve los días en que envió
+    const r = [];
+    for (let k = 0; k < n; k++) {
+      const d = new Date(Date.parse(desde + 'T13:00:00Z') + k * 864e5), antes = s.correos.length;
+      s.fijarReloj(+d); s.ctx.recordatorioDiario({ triggerUid: 'uid-1' }); if (s.correos.length > antes) r.push(d.toISOString().slice(0, 10));
+    }
+    return r;
+  };
+  assert.deepEqual(dias('2026-12-28', 7), [], 'sin requerimientos no envía');
+  s.fijarReloj(Date.parse('2026-12-22T15:00:00Z')); s.llamar('crearTicket', { ...BASE, fecha: '2026-12-22' }); s.correos.length = 0;
+  assert.deepEqual(dias('2026-12-23', 20), ['2026-12-28', '2027-01-04', '2027-01-11']);
+  assert.match(s.correos[0].subject, /1 actividad pendiente/); assert.match(s.correos[0].htmlBody, /Venció el 22\/12\/2026/); assert.match(s.correos[0].body, /Jesús Zambrano/); assert.equal(s.correos[0].to, MKT);
+  assert.deepEqual(dias('2027-02-08', 7), ['2027-02-10'], 'Carnaval: pasa al miércoles');
+  const t = s.entrar(), c = s.config(t); s.llamar('guardarConfiguracion', t, { ...c, feriados: [8, 9, 10, 11, 12].map(n => ({ fecha: '2027-03-' + String(n).padStart(2, '0'), nombre: 'F' })) });
+  assert.deepEqual(dias('2027-03-08', 7), [], 'semana entera de feriado');
+  s.llamar('responderTicket', s.entrar(), 'MKT-0001', { estado: 'Terminado' });
+  assert.deepEqual(dias('2027-03-15', 7), [], 'todo terminado: no envía');
 });
 
 test('instalar completa responsables vacíos sin tocar los cambiados', () => {
@@ -185,7 +196,6 @@ test('los feriados se bloquean y se editan en el panel', () => {
     assert.equal(s.llamar('guardarConfiguracion', t, { ...c, feriados: malo }).ok, false, JSON.stringify(malo));
   const r = s.llamar('guardarConfiguracion', t, { ...c, feriados: [{ fecha: '2027-07-23', nombre: 'Cantonización' }, { fecha: '2026-12-23', nombre: 'Local' }, { fecha: '', nombre: '' }] });
   assert.deepEqual(r.config.feriados.map(x => x.fecha), ['2026-12-23', '2027-07-23']); assert.equal(pedir('2027-01-01').ok, true); assert.match(pedir('2027-07-23').error, /Cantonización/);
-  s.correos.length = 0; s.fijarReloj(Date.parse('2026-12-23T13:00:00Z')); s.ctx.recordatorioDiario({ triggerUid: s.activadores()[0].getUniqueId() }); assert.equal(s.correos.length, 0, 'sin recordatorio en feriado');
   const vieja = JSON.parse(s.props.CONFIG); delete vieja.maxPorDia; delete vieja.feriados; s.props.CONFIG = JSON.stringify(vieja);
   assert.equal(s.config(t).maxPorDia, 2, 'sin ejecutar instalar'); assert.equal(s.config(t).feriados.length, 10);
 });

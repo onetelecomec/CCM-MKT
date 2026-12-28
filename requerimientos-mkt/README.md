@@ -21,7 +21,8 @@ los tickets se guardan en una hoja de Google y los correos salen solos.
 - **Actualizaciones:** el administrador cambia el estado, escribe un mensaje y adjunta Word, PDF, Excel, MP4, MP3,
   WAV, AI, JPG, PNG o URLs; al solicitante le llega por correo. Todo queda en el historial del ticket.
 - **Delegar:** cualquier administrador puede pasar un ticket a otro. El aviso le llega solo a esa persona.
-- **Recordatorio** de pendientes de lunes a viernes a las 08:00 (se cambia o apaga en el panel).
+- **Recordatorio** de pendientes una vez por semana, el lunes a las 08:00 (si es feriado, el siguiente día laborable).
+  Sin pendientes no se envía. La hora se cambia, o se apaga, en el panel.
 
 ## Instalar (una sola vez)
 

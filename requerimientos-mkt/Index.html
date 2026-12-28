@@ -283,7 +283,7 @@ summary+form{margin-top:18px}
         </section>
         <section class="todo">
           <h2>Feriados</h2>
-          <p class="ayuda" style="margin:0">Estos días se bloquean en el formulario y no sale el recordatorio. Agrega aquí también los feriados locales.</p>
+          <p class="ayuda" style="margin:0">Estos días se bloquean en el formulario. Agrega aquí también los feriados locales.</p>
           <div id="cFeriados" class="feriados"></div>
           <div><button type="button" class="boton sec" id="agregarFeriado">Agregar feriado</button></div>
         </section>
@@ -291,9 +291,9 @@ summary+form{margin-top:18px}
         <section>
           <h2>Avisos generales</h2>
           <div><label class="etiqueta" for="cCorreo">Correo que recibe todos los tickets</label><input type="email" id="cCorreo"></div>
-          <label class="casilla"><input type="checkbox" id="cRec"> <span>Enviar un recordatorio de pendientes de lunes a viernes</span></label>
+          <label class="casilla"><input type="checkbox" id="cRec"> <span>Enviar un recordatorio de pendientes cada lunes</span></label>
           <div><label class="etiqueta" for="cMax">Máximo de requerimientos por día para cada responsable</label><input type="number" id="cMax" min="0" max="50" step="1"><p class="ayuda">Al llegar al máximo, ese día se bloquea en el formulario para lo que atiende esa persona. Con 0 no hay límite.</p></div>
-          <div id="cajaHora"><label class="etiqueta" for="cHora">Hora del recordatorio</label><select id="cHora"></select></div>
+          <div id="cajaHora"><label class="etiqueta" for="cHora">Hora del recordatorio</label><select id="cHora"></select><p class="ayuda">Si el lunes es feriado, sale el siguiente día laborable. Si no hay pendientes, no se envía.</p></div>
         </section>
         <div class="guardar"><button class="boton">Guardar configuración</button><p class="error" id="errorConfig" role="alert" style="margin:0" hidden></p></div>
       </form>

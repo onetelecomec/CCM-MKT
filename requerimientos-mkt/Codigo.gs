@@ -448,8 +448,7 @@ function recordatorioDiario(e) {
   const esActivador = uid && ScriptApp.getProjectTriggers().some(function (t) { return t.getUniqueId() === uid; });
   if (!esActivador) return;
   const c = config_();
-  const dia = Number(Utilities.formatDate(new Date(), ZONA, 'u')); // 1 = lunes … 7 = domingo
-  if (!c.recordatorio || dia > 5 || feriado_(hoy_())) return;
+  if (!c.recordatorio || !iniciaSemana_(hoy_())) return;
   const abiertos = pendientes_();
   if (!abiertos.length) return;
   enviar_({
@@ -578,6 +577,7 @@ function programarRecordatorio_(c) {
     if (t.getHandlerFunction() === 'recordatorioDiario') ScriptApp.deleteTrigger(t);
   });
   if (c.recordatorio) {
+    // Se revisa a diario y se envía una vez por semana: así el lunes feriado pasa al martes.
     ScriptApp.newTrigger('recordatorioDiario').timeBased().inTimezone(ZONA).everyDays(1).atHour(c.hora).create();
   }
 }
@@ -641,6 +641,14 @@ function pistasEn_(tipo, texto) {
 /** Minúsculas, sin tildes, eñes ni signos. */
 function simple_(t) {
   return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/** El primer día laborable de la semana: el lunes o, si es feriado, el siguiente que no lo sea. */
+function iniciaSemana_(hoy) {
+  const d = new Date(hoy + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); // lunes de esta semana
+  while (feriado_(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10) === hoy && !esFinDeSemana_(hoy);
 }
 
 function esFinDeSemana_(fecha) {

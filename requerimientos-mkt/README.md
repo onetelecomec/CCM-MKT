@@ -61,6 +61,20 @@ Así el enlace no cambia.
   nadie puede usarlo para enviar textos a direcciones ajenas.
 - Para cambiar a los administradores se edita la lista `USUARIOS` en `Codigo.gs`.
 
+## Aplicación para Windows (`app/`)
+
+Abre el panel, queda junto al reloj y avisa en la PC de cada ticket nuevo y de lo que le delegan a la persona.
+El instalador no pide permisos de administrador.
+
+- La primera vez pide el enlace del sitio (`…/exec`), el nombre y la clave. La clave no se guarda: se cambia por una
+  llave propia de esa computadora, cifrada con la cuenta de Windows. Cambiar la clave desconecta todas las PC de esa
+  persona; se admiten 5 por persona.
+- Consulta el sitio cada minuto (`doPost` en `Codigo.gs`). Lo ocurrido con la PC apagada se avisa al encenderla.
+- Los cambios del sitio se ven sin reinstalar. Solo hay que reinstalar si cambia algo dentro de `app/`.
+- Para crear el instalador en Linux: descargar `electron-vX-win32-x64.zip` de las publicaciones de Electron, tener
+  `nsis` y `resedit`, y ejecutar `node app/construir.js <zip> <carpeta>`. Tarda unos 5 minutos. El instalador no está
+  firmado, así que Windows muestra un aviso la primera vez, y no se guarda en el repositorio por su tamaño (100 MB).
+
 ## Probar en local
 
 `node --test pruebas/*.test.js` prueba el servidor con los servicios de Google simulados.

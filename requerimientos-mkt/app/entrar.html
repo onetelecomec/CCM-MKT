@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self'; font-src 'self'">
+<title>Requerimientos de Marketing</title>
+<style>
+@font-face{font-family:Lexend;src:url(lexend.woff2);font-weight:100 900}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:36px 40px;color:#0b3654;font:400 16px/1.5 Lexend,"Segoe UI",sans-serif}
+img{display:block;width:150px;height:auto}
+h1{font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.02em;color:#df1783;margin:28px 0 8px}
+p{margin:0}.bajada{font-weight:300;color:#005289;margin-bottom:26px}
+form{display:grid;gap:18px}
+label{display:block;font-weight:600;color:#005289;margin-bottom:6px}
+input,select{font:inherit;color:inherit;width:100%;min-height:48px;padding:11px 14px;border:1.5px solid #cfdde7;border-radius:10px;background:#fff}
+:focus-visible{outline:3px solid #3db3e3;outline-offset:2px}
+.ayuda{font-size:14px;color:#56708a;margin-top:6px}
+.error{font-size:14px;font-weight:600;color:#b80f69}
+button{font:inherit;font-weight:600;border:0;border-radius:999px;min-height:48px;padding:12px 28px;background:#df1783;color:#fff;cursor:pointer;justify-self:start}
+button:hover{background:#b80f69}button:disabled{opacity:.6;cursor:default}
+.enlace{background:none;color:#005289;padding:12px}.enlace:hover{background:none;text-decoration:underline}
+.fila{display:flex;gap:8px}
+</style>
+</head>
+<body>
+<img src="logo.png" alt="ONE Telecom">
+<h1>Ingresa a tu panel</h1>
+<p class="bajada">Recibirás un aviso en esta PC por cada requerimiento.</p>
+<form id="paso1" novalidate>
+  <div>
+    <label for="sitio">Enlace del sitio</label>
+    <input id="sitio" type="url" spellcheck="false" placeholder="https://script.google.com/…/exec" aria-describedby="ayudaSitio">
+    <p class="ayuda" id="ayudaSitio">Es el mismo que compartes para pedir requerimientos.</p>
+  </div>
+  <p class="error" id="error1" role="alert" hidden></p>
+  <button>Continuar</button>
+</form>
+<form id="paso2" novalidate hidden>
+  <div><label for="usuario">¿Quién eres?</label><select id="usuario"></select></div>
+  <div><label for="clave">Tu clave</label><input id="clave" type="password" autocomplete="current-password"><p class="ayuda">La misma con la que entras al panel.</p></div>
+  <p class="error" id="error2" role="alert" hidden></p>
+  <div class="fila"><button>Ingresar</button><button type="button" class="enlace" id="volver">Cambiar enlace</button></div>
+</form>
+<script src="entrar.js"></script>
+</body>
+</html>

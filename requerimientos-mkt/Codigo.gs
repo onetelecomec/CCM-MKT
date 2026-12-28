@@ -153,6 +153,8 @@ function doGet(e) {
   recordarUrl_();
   const pagina = HtmlService.createTemplateFromFile('Index');
   pagina.vista = e && e.parameter && e.parameter.vista === 'admin' ? 'admin' : 'form';
+  pagina.pase = String(e && e.parameter && e.parameter.pase || '').slice(0, 100);
+  pagina.ticket = String(e && e.parameter && e.parameter.ticket || '').slice(0, 20);
   pagina.logo = LOGO_PNG;
   return pagina.evaluate()
     .setTitle('Requerimientos de Marketing | ONE Telecom')
@@ -232,21 +234,7 @@ function crearTicket(datos) {
 /* ───────────── Administración ───────────── */
 
 function iniciarSesion(usuario, clave) {
-  return responder_(function () {
-    const u = usuario_(usuario);
-    if (!u) fallar_('Selecciona tu nombre.');
-    const cache = CacheService.getScriptCache();
-    const fallos = Number(cache.get('fallos:' + u.id) || 0);
-    if (fallos >= MAX_INTENTOS_CLAVE) fallar_('Demasiados intentos. Espera 10 minutos.');
-    if (!claveCorrecta_(u.id, clave)) {
-      cache.put('fallos:' + u.id, String(fallos + 1), 600);
-      fallar_('Clave incorrecta.');
-    }
-    cache.remove('fallos:' + u.id);
-    const token = Utilities.getUuid() + Utilities.getUuid();
-    abrirSesion_(token, u.id);
-    return { token: token };
-  });
+  return responder_(function () { return { token: nuevaSesion_(autenticar_(usuario, clave).id) }; });
 }
 
 function cerrarSesion(token) {
@@ -439,6 +427,84 @@ function cambiarClave(token, actual, nueva) {
     return {};
   });
 }
+
+/* ───────────── Aplicación de escritorio ───────────── */
+
+/**
+ * La aplicación de Windows habla con el sitio por aquí. "entrar" cambia la clave por una llave propia de esa
+ * computadora; las demás acciones exigen esa llave. Cambiar la clave desconecta todas las computadoras de la persona.
+ */
+function doPost(e) {
+  const r = responder_(function () {
+    let d;
+    try { d = JSON.parse(e.postData.contents) || {}; } catch (x) { fallar_('Solicitud no válida.'); }
+    if (d.accion === 'usuarios') return { usuarios: USUARIOS };
+    if (d.accion === 'entrar') {
+      const u = autenticar_(d.usuario, d.clave);
+      return { llave: conectarEquipo_(u.id), nombre: u.nombre, cursor: hoja_(HOJA_HISTORIAL).getLastRow() };
+    }
+    const yo = exigirEquipo_(d.llave);
+    if (d.accion === 'novedades') return novedades_(yo, d.cursor);
+    if (d.accion === 'pase') {
+      const pase = Utilities.getUuid() + Utilities.getUuid();
+      CacheService.getScriptCache().put('pase:' + pase, yo.id, 120);
+      return { pase: pase };
+    }
+    if (d.accion === 'salir') {
+      guardarEquipos_(yo.id, equipos_(yo.id).filter(function (h) { return h !== huella_(d.llave); }));
+      return {};
+    }
+    fallar_('Solicitud no válida.');
+  });
+  return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Cambia un pase de un solo uso, que la aplicación pone en la dirección, por una sesión del panel. */
+function canjearPase(pase) {
+  return responder_(function () {
+    const cache = CacheService.getScriptCache(), clave = 'pase:' + String(pase);
+    const u = conCandado_(function () {
+      const id = cache.get(clave);
+      cache.remove(clave);
+      return usuario_(id);
+    });
+    if (!u) fallar_('Ingresa con tu clave.');
+    return { token: nuevaSesion_(u.id) };
+  });
+}
+
+/** Lo ocurrido desde la última consulta: tickets nuevos y los que le delegaron a esta persona. */
+function novedades_(yo, cursor) {
+  const h = hoja_(HOJA_HISTORIAL), ultima = h.getLastRow();
+  const desde = Math.max(typeof cursor === 'number' && cursor >= 1 && cursor <= ultima ? Math.floor(cursor) : ultima, ultima - 200, 1);
+  if (desde >= ultima) return { novedades: [], cursor: ultima };
+  const tickets = {};
+  leerTickets_().forEach(function (t) { tickets[t.id] = t; });
+  const lista = h.getRange(desde + 1, 1, ultima - desde, COLUMNAS_HISTORIAL.length).getDisplayValues().map(function (f) {
+    const t = tickets[f[0]], delegado = f[3] === 'Delegó a ' + yo.nombre;
+    if (!t || (f[3] !== 'Creó el ticket' && !(delegado && f[2] !== yo.nombre))) return null;
+    return { clase: delegado ? 'delegado' : 'nuevo', id: t.id, tipo: t.tipo, area: t.area, quien: f[2],
+      responsable: t.responsable, mio: t.responsable === yo.nombre, nota: delegado ? f[4].slice(0, 200) : '' };
+  }).filter(Boolean);
+  return { novedades: lista, cursor: ultima };
+}
+
+const MAX_EQUIPOS = 5; // por persona; al conectar otra computadora se olvida la más antigua
+
+function conectarEquipo_(id) {
+  const llave = id + '.' + Utilities.getUuid() + Utilities.getUuid();
+  conCandado_(function () { guardarEquipos_(id, equipos_(id).concat(huella_(llave)).slice(-MAX_EQUIPOS)); });
+  return llave;
+}
+function exigirEquipo_(llave) {
+  const u = usuario_(String(llave || '').split('.')[0]);
+  if (!u || equipos_(u.id).indexOf(huella_(llave)) < 0) fallarSesion_();
+  return u;
+}
+/** Solo se guarda la huella: con ella no se puede reconstruir la llave. */
+function huella_(llave) { return hash_(String(llave), 'equipo'); }
+function equipos_(id) { return JSON.parse(PropertiesService.getScriptProperties().getProperty('EQUIPOS_' + id) || '[]'); }
+function guardarEquipos_(id, lista) { PropertiesService.getScriptProperties().setProperty('EQUIPOS_' + id, JSON.stringify(lista)); }
 
 /* ───────────── Correos ───────────── */
 
@@ -809,6 +875,7 @@ function nombreDe_(id) { const u = usuario_(id); return u ? u.nombre : ''; }
 function guardarClave_(usuario, clave) {
   const sal = Utilities.getUuid();
   PropertiesService.getScriptProperties().setProperty('CLAVE_' + usuario, JSON.stringify({ sal: sal, hash: hash_(clave, sal) }));
+  guardarEquipos_(usuario, []); // desconecta también sus aplicaciones de escritorio
 }
 
 function leerClave_(usuario) {
@@ -825,6 +892,27 @@ function hash_(clave, sal) {
 }
 
 /** La sesión guarda la sal: al cambiar la clave, las sesiones anteriores dejan de valer. */
+/** Comprueba la clave, con bloqueo tras varios intentos fallidos. */
+function autenticar_(usuario, clave) {
+  const u = usuario_(usuario);
+  if (!u) fallar_('Selecciona tu nombre.');
+  const cache = CacheService.getScriptCache();
+  const fallos = Number(cache.get('fallos:' + u.id) || 0);
+  if (fallos >= MAX_INTENTOS_CLAVE) fallar_('Demasiados intentos. Espera 10 minutos.');
+  if (!claveCorrecta_(u.id, clave)) {
+    cache.put('fallos:' + u.id, String(fallos + 1), 600);
+    fallar_('Clave incorrecta.');
+  }
+  cache.remove('fallos:' + u.id);
+  return u;
+}
+
+function nuevaSesion_(id) {
+  const token = Utilities.getUuid() + Utilities.getUuid();
+  abrirSesion_(token, id);
+  return token;
+}
+
 function abrirSesion_(token, usuario) {
   CacheService.getScriptCache().put('sesion:' + token, usuario + '|' + leerClave_(usuario).sal, DURACION_SESION);
 }
@@ -833,10 +921,7 @@ function exigirSesion_(token) {
   const dato = typeof token === 'string' && token.length > 40 && CacheService.getScriptCache().get('sesion:' + token);
   const partes = dato ? dato.split('|') : [], u = usuario_(partes[0]), clave = u && leerClave_(u.id);
   if (!clave || clave.sal !== partes[1]) {
-    const e = new Error('Tu sesión terminó. Ingresa de nuevo.');
-    e.publico = true;
-    e.sesion = true;
-    throw e;
+    fallarSesion_();
   }
   return u;
 }
@@ -853,6 +938,13 @@ function conCandado_(fn) {
   const candado = LockService.getScriptLock();
   if (!candado.tryLock(20000)) fallar_('El sistema está ocupado. Intenta de nuevo en unos segundos.');
   try { return fn(); } finally { SpreadsheetApp.flush(); candado.releaseLock(); }
+}
+
+function fallarSesion_() {
+  const e = new Error('Tu sesión terminó. Ingresa de nuevo.');
+  e.publico = true;
+  e.sesion = true;
+  throw e;
 }
 
 function responder_(fn) {

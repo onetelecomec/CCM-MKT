@@ -273,6 +273,36 @@ test('no se puede pedir para sábado ni domingo', () => {
   assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', { ...BASE, fecha: '2026-12-26' }).ok, true, 'el equipo sí puede, por una urgencia');
 });
 
+test('la aplicación de escritorio recibe tickets nuevos y delegaciones', () => {
+  const s = listo(), p = s.postear, clave = s.claves['Diego Cedeño'];
+  assert.equal(p({ accion: 'usuarios' }).usuarios.length, 4);
+  assert.equal(p({ accion: 'entrar', usuario: 'diego', clave: 'mala' }).ok, false);
+  const e = p({ accion: 'entrar', usuario: 'diego', clave }), nov = c => p({ accion: 'novedades', llave: e.llave, cursor: c });
+  assert.equal(e.nombre, 'Diego Cedeño'); assert.ok(!JSON.stringify(s.props).includes(e.llave), 'la llave no se guarda');
+  assert.deepEqual(nov(e.cursor), { ok: true, novedades: [], cursor: e.cursor });
+  s.llamar('crearTicket', BASE); s.llamar('crearTicket', { ...BASE, tipo: 'Campaña táctica de preventiva', detalle: 'preventiva' });
+  const j = s.entrar('jesus'); s.llamar('delegarTicket', j, 'MKT-0001', 'veronica', ''); s.llamar('delegarTicket', j, 'MKT-0001', 'diego', 'Ayúdame');
+  const r = nov(e.cursor);
+  assert.deepEqual(r.novedades.map(x => [x.clase, x.id, x.mio]), [['nuevo', 'MKT-0001', true], ['nuevo', 'MKT-0002', true], ['delegado', 'MKT-0001', true]]);
+  assert.deepEqual([r.novedades[2].quien, r.novedades[2].nota], ['Jesús Zambrano', 'Ayúdame']); assert.deepEqual(nov(r.cursor).novedades, []);
+  for (const raro of [undefined, 'x', -4, 999, 1e9]) assert.deepEqual(nov(raro).novedades, [], String(raro));
+});
+
+test('las llaves de escritorio no dan acceso a nadie más', () => {
+  const s = listo(), p = s.postear, clave = s.claves['Diego Cedeño'], entrar = () => p({ accion: 'entrar', usuario: 'diego', clave }).llave;
+  for (const llave of [undefined, '', 'diego', 'diego.x', 'andres.' + 'x'.repeat(72)]) for (const accion of ['novedades', 'pase', 'salir']) assert.equal(p({ accion, llave }).sesion, true);
+  for (const x of ['', 'no json', 'null', '{}']) assert.equal(p(x).ok, false);
+  const a = entrar(), { pase } = p({ accion: 'pase', llave: a }), t = s.llamar('canjearPase', pase).token;
+  assert.equal(s.llamar('cargarPanel', t).yo, 'Diego Cedeño'); assert.equal(s.llamar('canjearPase', pase).ok, false, 'el pase sirve una sola vez');
+  for (const x of [null, '', 'inventado']) assert.equal(s.llamar('canjearPase', x).ok, false);
+  assert.equal(s.llamar('cargarPanel', a).sesion, true, 'la llave no es una sesión');
+  const b = entrar(); p({ accion: 'salir', llave: a }); assert.equal(p({ accion: 'novedades', llave: a }).sesion, true); assert.equal(p({ accion: 'novedades', llave: b }).ok, true);
+  for (let i = 0; i < 5; i++) entrar(); assert.equal(p({ accion: 'novedades', llave: b }).sesion, true, 'máximo cinco equipos');
+  const c = entrar(); s.llamar('cambiarClave', t, clave, 'clave-nueva-9'); assert.equal(p({ accion: 'novedades', llave: c }).sesion, true, 'cambiar la clave desconecta los equipos');
+  for (let i = 0; i < 10; i++) p({ accion: 'entrar', usuario: 'andres', clave: 'mala' });
+  assert.match(p({ accion: 'entrar', usuario: 'andres', clave: s.claves['Andrés Naranjo'] }).error, /Demasiados/);
+});
+
 test('repetir instalar no cambia claves ni duplica nada', () => {
   const s = listo(), n = s.registro.length; s.llamar('instalar');
   assert.equal(s.activadores().length, 1); assert.ok(s.entrar()); assert.ok(!s.registro.slice(n).join().includes('CLAVE DE'));

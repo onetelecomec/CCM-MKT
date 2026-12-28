@@ -158,7 +158,7 @@ summary+form{margin-top:18px}
 }
 </style>
 </head>
-<body data-vista="<?= vista ?>">
+<body data-vista="<?= vista ?>" data-pase="<?= pase ?>" data-ticket="<?= ticket ?>">
 
 <header class="ancho angosto">
   <img src="data:image/png;base64,<?!= logo ?>" alt="ONE Telecom" width="140" height="54">
@@ -568,6 +568,8 @@ summary+form{margin-top:18px}
       datos = r; $('ingreso').hidden = true; $('panel').hidden = false; $('hoja').href = r.hoja; $('yo').textContent = 'Ingresaste como ' + r.yo;
       filtros(); pintar(); pintarConfig();
       $('rArchivos').accept = r.extensiones.map(function (x) { return '.' + x; }).join(',');
+      var pedido = datos.tickets.filter(function (t) { return t.id === inicio.ticket; })[0];
+      if (pedido) { delete inicio.ticket; abrir(pedido); }
     }).catch(function (x) { if (token) { if (datos) avisar(x.message); else mostrarIngreso(x.message); } });
   }
   function llenar(sel, valores, elegido) {
@@ -824,7 +826,11 @@ summary+form{margin-top:18px}
       .catch(function (x) { error('errorCambio', x.message); }).finally(soltar);
   });
 
-  ver(document.body.dataset.vista);
+  /* La aplicación de escritorio abre el panel con un pase de un solo uso y, desde un aviso, con el ticket. */
+  var inicio = document.body.dataset;
+  if (inicio.vista === 'admin' && inicio.pase) {
+    llamar('canjearPase', inicio.pase).then(function (r) { recordar(r.token); }).catch(function () {}).finally(function () { ver('admin'); });
+  } else ver(inicio.vista);
 })();
 </script>
 </body>

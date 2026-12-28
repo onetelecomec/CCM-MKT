@@ -10,8 +10,8 @@ const run=(a,b)=>new Proxy({},{get:(_,k)=>k==='withSuccessHandler'?h=>run(h,b):k
 window.google={script:{run:run()}}})()</script>`;
 http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
-  if (q.method === 'POST') { let c = ''; q.on('data', d => c += d).on('end', () => { try { const x = JSON.parse(c), f = x[0] && x[0].__form && x[0]; r.end(JSON.stringify(f ? sim.subir(f.token, f.id, f.nombre, Buffer.from(f.datos, 'base64')) : sim.llamar(u.pathname.slice(5), ...x))); } catch (e) { r.statusCode = 500; r.end('x'); } }); return; }
+  if (q.method === 'POST') { let c = ''; q.on('data', d => c += d).on('end', () => { try { if (u.pathname === '/exec') return r.end(JSON.stringify(sim.postear(c))); const x = JSON.parse(c), f = x[0] && x[0].__form && x[0]; r.end(JSON.stringify(f ? sim.subir(f.token, f.id, f.nombre, Buffer.from(f.datos, 'base64')) : sim.llamar(u.pathname.slice(5), ...x))); } catch (e) { r.statusCode = 500; r.end('x'); } }); return; }
   r.setHeader('content-type', 'text/html; charset=utf-8');
   if (u.pathname === '/correo') return r.end((sim.correos.at(-1 - Number(u.searchParams.get('n') || 0)) || { htmlBody: 'Sin correos' }).htmlBody.replace('cid:logo', 'data:image/png;base64,' + logo));
-  r.end(fs.readFileSync(path.join(__dirname, '../Index.html'), 'utf8').replace('<?!= logo ?>', logo).replace('<?= vista ?>', u.searchParams.get('vista') === 'admin' ? 'admin' : 'form').replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1">' + puente));
+  r.end(fs.readFileSync(path.join(__dirname, '../Index.html'), 'utf8').replace('<?!= logo ?>', logo).replace('<?= vista ?>', u.searchParams.get('vista') === 'admin' ? 'admin' : 'form').replace('<?= pase ?>', (u.searchParams.get('pase') || '').replace(/[^\w-]/g, '')).replace('<?= ticket ?>', (u.searchParams.get('ticket') || '').replace(/[^\w-]/g, '')).replace('<head>', '<head><meta name="viewport" content="width=device-width, initial-scale=1">' + puente));
 }).listen(8123, () => console.log('http://localhost:8123'));

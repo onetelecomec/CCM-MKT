@@ -1,0 +1,9 @@
+{
+  "name": "requerimientos-mkt",
+  "productName": "Requerimientos de Marketing",
+  "version": "1.0.0",
+  "description": "Panel y avisos de los requerimientos de Marketing de ONE Telecom",
+  "author": "ONE Telecom",
+  "main": "main.js",
+  "private": true
+}

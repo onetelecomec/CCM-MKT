@@ -52,6 +52,7 @@ module.exports = function crear() {
       newTrigger: fn => { const t = { fn, getHandlerFunction: () => fn, getUniqueId: () => 'uid-1' };
         const b = { timeBased: () => b, inTimezone: () => b, everyDays: () => b, atHour: h => { t.hora = h; return b; }, create: () => activadores.push(t) }; return b; }
     },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ texto: t, setMimeType() { return this; } }) },
     MailApp: { sendEmail: m => { if (fallaCorreo) throw new Error('cupo agotado'); correos.push(m); } },
     Utilities: {
       getUuid: () => crypto.randomUUID(), Charset: { UTF_8: 1 }, base64Encode: b => b.toString('base64'),
@@ -68,6 +69,7 @@ module.exports = function crear() {
   // google.script.run copia los datos; se imita con JSON.
   const llamar = (fn, ...a) => { if (/_$/.test(fn)) throw new Error('función privada'); const r = ctx[fn](...JSON.parse(JSON.stringify(a))); return r && JSON.parse(JSON.stringify(r)); };
   const subir = (token, id, nombre, bytes, tamano) => { const b = blob(bytes || Buffer.from('x'), nombre, ''); b.tamano = tamano; return JSON.parse(JSON.stringify(ctx.subirAdjunto({ token, id, archivo: b }))); };
-  return { llamar, subir, archivos, bloquearEnlace: v => { bloqueaEnlace = v; }, ctx, props, cache, correos, registro, filas: () => libro.getSheetByName('Tickets').filas, historial: () => libro.getSheetByName('Historial').filas, activadores: () => activadores,
+  const postear = d => JSON.parse(ctx.doPost({ postData: { contents: typeof d === 'string' ? d : JSON.stringify(d) } }).texto);
+  return { llamar, postear, subir, archivos, bloquearEnlace: v => { bloqueaEnlace = v; }, ctx, props, cache, correos, registro, filas: () => libro.getSheetByName('Tickets').filas, historial: () => libro.getSheetByName('Historial').filas, activadores: () => activadores,
     fallarCorreo: v => { fallaCorreo = v; }, fijarReloj: v => { reloj = v; } };
 };

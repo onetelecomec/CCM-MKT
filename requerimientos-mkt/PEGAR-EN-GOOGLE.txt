@@ -464,9 +464,10 @@ function recordatorioDiario(e) {
 function avisarNuevo_(t) {
   const enviado = intentar_('Correo de ' + t.id, function () {
     const otros = pendientes_().filter(function (x) { return x.id !== t.id; });
-    const datos = datosTicket_(t), c = config_(), u = usuarioPorNombre_(t.responsable);
+    const datos = datosTicket_(t);
     enviar_({
-      para: [c.correo, u && c.correos[u.id]], responderA: esCorreo_(t.email) ? t.email : '',
+      // Solo al correo general: es un grupo que ya incluye a los responsables.
+      para: [config_().correo], responderA: esCorreo_(t.email) ? t.email : '',
       asunto: t.id + ' · ' + t.tipo + ' · ' + t.area, titulo: 'Requerimiento ' + t.id, panel: true,
       html: ficha_(datos) + (otros.length ? subtitulo_('También hay pendiente') + tabla_(otros) : ''),
       plano: plano_(datos) + (otros.length ? '\n\nTambién hay pendiente:\n' + textoLista_(otros) : '')
@@ -1177,7 +1178,7 @@ function paginaHtml_() {
   "          <div id=\"cFeriados\" class=\"feriados\"></div>",
   "          <div><button type=\"button\" class=\"boton sec\" id=\"agregarFeriado\">Agregar feriado</button></div>",
   "        </section>",
-  "        <section><h2>Correos del equipo</h2><p class=\"ayuda\" style=\"margin:0\">Cada persona recibe aquí los tickets que se le asignan o delegan.</p><div id=\"cCorreos\" style=\"display:grid;gap:14px\"></div></section>",
+  "        <section><h2>Correos del equipo</h2><p class=\"ayuda\" style=\"margin:0\">Cada persona recibe aquí los tickets que le deleguen. Los nuevos llegan al correo general.</p><div id=\"cCorreos\" style=\"display:grid;gap:14px\"></div></section>",
   "        <section>",
   "          <h2>Avisos generales</h2>",
   "          <div><label class=\"etiqueta\" for=\"cCorreo\">Correo que recibe todos los tickets</label><input type=\"email\" id=\"cCorreo\"></div>",

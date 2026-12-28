@@ -14,7 +14,8 @@ los tickets se guardan en una hoja de Google y los correos salen solos.
   bloquea en el calendario para lo que atiende esa persona. Los cancelados liberan su cupo.
 - **Días no laborables:** sábados, domingos y feriados están bloqueados. Vienen los feriados nacionales de 2027; en el
   panel se agregan los locales y los de los años siguientes. Los administradores sí pueden usar cualquier fecha.
-- **Correos:** cada ticket avisa a `requerimientosmkt@one.com.ec` y al responsable, y confirma al solicitante.
+- **Correos:** cada ticket nuevo avisa solo a `requerimientosmkt@one.com.ec` (grupo que incluye al equipo) y confirma
+  al solicitante.
 - **Panel** para cuatro administradores, cada uno con su clave: Andrés Naranjo, Diego Cedeño, Verónica Gómez
   y Jesús Zambrano. Los cuatro tienen los mismos permisos.
 - **Actualizaciones:** el administrador cambia el estado, escribe un mensaje y adjunta Word, PDF, Excel, MP4, MP3,

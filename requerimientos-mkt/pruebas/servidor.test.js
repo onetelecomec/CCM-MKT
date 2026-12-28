@@ -26,13 +26,13 @@ test('los requerimientos y responsables coinciden con las tablas de Marketing', 
     [['Cobranza', 4], ['Comercial', 10], ['Operaciones', 1], ['Contact Center', 4], ['Logística y bodega', 3], ['Talento Humano', 4]]);
 });
 
-test('un ticket se asigna solo, avisa a Marketing y al responsable, y confirma al solicitante', () => {
+test('un ticket se asigna solo, avisa solo al correo general y confirma al solicitante', () => {
   const s = listo(), t = s.entrar(), c = s.config(t);
   assert.equal(s.llamar('guardarConfiguracion', t, { ...c, correos: { jesus: 'jesus@one.com.ec' } }).ok, true);
   assert.deepEqual(s.llamar('crearTicket', { ...BASE, fecha: '2026-12-30' }), { ok: true, id: 'MKT-0001', email: 'ana@one.com.ec', confirmado: true });
   assert.equal(s.filas()[1][12], 'Jesús Zambrano');
   const [aviso, conf] = s.correos;
-  assert.equal(aviso.to, MKT + ',jesus@one.com.ec'); assert.match(aviso.body, /Cambiar saludo/); assert.equal(aviso.replyTo, 'ana@one.com.ec');
+  assert.equal(aviso.to, MKT, 'sin copia al responsable: ya está en el grupo'); assert.ok(!aviso.cc && !aviso.bcc); assert.equal(s.correos.length, 2); assert.match(aviso.body, /Responsable: Jesús Zambrano/); assert.match(aviso.body, /Cambiar saludo/); assert.equal(aviso.replyTo, 'ana@one.com.ec');
   assert.equal(conf.to, 'ana@one.com.ec'); assert.equal(conf.replyTo, MKT); assert.match(conf.body, /Responsable: Jesús Zambrano/);
   assert.ok(!/Cambiar saludo|Ana/.test(conf.body + conf.htmlBody), 'la confirmación no repite texto libre');
   assert.ok(!conf.body.includes('vista=admin')); assert.ok(aviso.inlineImages.logo);

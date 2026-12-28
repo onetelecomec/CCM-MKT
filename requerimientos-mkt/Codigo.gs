@@ -464,9 +464,10 @@ function recordatorioDiario(e) {
 function avisarNuevo_(t) {
   const enviado = intentar_('Correo de ' + t.id, function () {
     const otros = pendientes_().filter(function (x) { return x.id !== t.id; });
-    const datos = datosTicket_(t), c = config_(), u = usuarioPorNombre_(t.responsable);
+    const datos = datosTicket_(t);
     enviar_({
-      para: [c.correo, u && c.correos[u.id]], responderA: esCorreo_(t.email) ? t.email : '',
+      // Solo al correo general: es un grupo que ya incluye a los responsables.
+      para: [config_().correo], responderA: esCorreo_(t.email) ? t.email : '',
       asunto: t.id + ' · ' + t.tipo + ' · ' + t.area, titulo: 'Requerimiento ' + t.id, panel: true,
       html: ficha_(datos) + (otros.length ? subtitulo_('También hay pendiente') + tabla_(otros) : ''),
       plano: plano_(datos) + (otros.length ? '\n\nTambién hay pendiente:\n' + textoLista_(otros) : '')

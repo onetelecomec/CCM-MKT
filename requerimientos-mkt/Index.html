@@ -199,6 +199,7 @@ summary+form{margin-top:18px}
         <button type="button" class="campo" id="fechaBoton" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="fechaEtiqueta fechaBoton" disabled>Elige un día</button>
         <div class="calendario" id="calendario" role="dialog" aria-label="Elige un día" hidden>
           <div class="mes"><button type="button" id="mesAntes" aria-label="Mes anterior">‹</button><strong id="mesNombre" aria-live="polite"></strong><button type="button" id="mesDespues" aria-label="Mes siguiente">›</button></div>
+          <p class="ayuda" style="margin:0;text-align:center">Atendemos de lunes a viernes.</p>
           <p class="ayuda" style="margin:0 0 6px;text-align:center" id="hayLlenos">Los días tachados ya están completos.</p>
           <div class="dias semana" aria-hidden="true"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
           <div class="dias" id="dias"></div>
@@ -438,9 +439,10 @@ summary+form{margin-top:18px}
     $('mesNombre').textContent = enLetras(mes + '-01', { month: 'long', year: 'numeric' });
     $('mesAntes').disabled = mes <= hoy.slice(0, 7); $('mesDespues').disabled = mes >= sumarMeses(hoy.slice(0, 7), 12);
     for (; iso(d).slice(0, 7) === mes; d.setUTCDate(d.getUTCDate() + 1)) {
-      var f = iso(d), b = el('button', '', d.getUTCDate()), completo = llenos.indexOf(f) >= 0;
-      b.type = 'button'; b.dataset.f = f; b.disabled = f < hoy || completo;
-      b.setAttribute('aria-label', enLetras(f, { weekday: 'long', day: 'numeric', month: 'long' }) + (completo ? ', completo' : ''));
+      var f = iso(d), b = el('button', '', d.getUTCDate()), descanso = d.getUTCDay() % 6 === 0, completo = !descanso && llenos.indexOf(f) >= 0;
+      b.type = 'button'; b.dataset.f = f; b.disabled = f < hoy || completo || descanso;
+      b.setAttribute('aria-label', enLetras(f, { weekday: 'long', day: 'numeric', month: 'long' }) + (completo ? ', completo' : descanso ? ', no laborable' : ''));
+      if (descanso) b.title = 'No laboramos';
       b.setAttribute('aria-pressed', f === $('fecha').value);
       if (completo) { b.className = 'completo'; b.title = 'Día completo'; hayLlenos = true; }
       if (!celdas.length) b.style.gridColumnStart = (d.getUTCDay() + 6) % 7 + 1;

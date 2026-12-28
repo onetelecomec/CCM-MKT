@@ -180,6 +180,7 @@ function crearTicket(datos) {
     if (!esCorreo_(email)) fallar_('Escribe un email válido.');
     if (fecha && !esFecha_(fecha)) fallar_('La fecha no es válida.');
     if (fecha && fecha < hoy_()) fallar_('La fecha requerida no puede ser anterior a hoy.');
+    if (fecha && esFinDeSemana_(fecha)) fallar_('Los sábados y domingos no laboramos. Elige un día de lunes a viernes.');
 
     // Si el detalle no concuerda con lo elegido, primero se pregunta; el ticket aún no se crea.
     const mejor = sugerencia_(area, tipo, detalle);
@@ -626,6 +627,10 @@ function pistasEn_(tipo, texto) {
 /** Minúsculas, sin tildes, eñes ni signos. */
 function simple_(t) {
   return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function esFinDeSemana_(fecha) {
+  return new Date(fecha + 'T00:00:00Z').getUTCDay() % 6 === 0;
 }
 
 /** Días, desde hoy, que ya no admiten requerimientos. Los tickets cancelados liberan su cupo. */

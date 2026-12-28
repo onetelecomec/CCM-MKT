@@ -239,6 +239,13 @@ test('los requerimientos que agrega un administrador también se reconocen', () 
 });
 const vm = (s, x) => require('node:vm').runInContext(x, s.ctx);
 
+test('no se puede pedir para sábado ni domingo', () => {
+  const s = listo(), t = s.entrar(), pedir = fecha => s.llamar('crearTicket', { ...BASE, fecha });
+  assert.match(pedir('2026-12-26').error, /no laboramos/); assert.match(pedir('2026-12-27').error, /no laboramos/); assert.equal(s.filas().length, 1);
+  assert.equal(pedir('2026-12-28').ok, true); assert.equal(pedir('2027-01-01').ok, true);
+  assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', { ...BASE, fecha: '2026-12-26' }).ok, true, 'el equipo sí puede, por una urgencia');
+});
+
 test('repetir instalar no cambia claves ni duplica nada', () => {
   const s = listo(), n = s.registro.length; s.llamar('instalar');
   assert.equal(s.activadores().length, 1); assert.ok(s.entrar()); assert.ok(!s.registro.slice(n).join().includes('CLAVE DE'));

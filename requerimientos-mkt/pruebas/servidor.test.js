@@ -173,6 +173,72 @@ test('un día con dos requerimientos se bloquea', () => {
   const vieja = JSON.parse(s.props.CONFIG); delete vieja.maxPorDia; s.props.CONFIG = JSON.stringify(vieja); assert.equal(s.config(t).maxPorDia, 2, 'sin ejecutar instalar');
 });
 
+// Detalles escritos como lo haría una persona de cada área: [departamento, lo que necesita, detalle]
+const EJEMPLOS = [
+  ['Cobranza', 'Animaciones', 'Necesito un video animado de 15 segundos con el personaje'],
+  ['Cobranza', 'Campaña táctica de preventiva', 'Mensajes de preventiva para clientes antes de la fecha de vencimiento'],
+  ['Cobranza', 'IVR', 'Grabar el nuevo mensaje del contestador con las formas de pago'],
+  ['Cobranza', 'Post estático', 'Un post para Instagram con las cuentas bancarias'],
+  ['Comercial', 'Actualización de material BTL y PoP', 'Imprimir afiches y volantes para la feria de Machachi'],
+  ['Comercial', 'Benchmarketing actual', 'Comparar nuestros precios con los de la competencia'],
+  ['Comercial', 'Cambios en la oferta comercial', 'Hay que cambiar los precios desde febrero, nueva oferta de 500 megas'],
+  ['Comercial', 'Cuñas', 'Una cuña de 30 segundos para la emisora local'],
+  ['Comercial', 'Editables de planes actualizados', 'Enviar el editable de los planes hogar'],
+  ['Comercial', 'Implementación o edición de anuncios', 'Pautar en Facebook un anuncio para el sector sur'],
+  ['Comercial', 'Perifoneos', 'Carro con parlantes que recorra el barrio'],
+  ['Comercial', 'Renovación de diseño de oficinas', 'Cambiar el rótulo y la fachada de la agencia'],
+  ['Comercial', 'Renovación de vía pública (vallas, buses y otros)', 'Actualizar el arte de la valla de la entrada'],
+  ['Comercial', 'Revisión de presupuestos', 'Revisar el presupuesto de enero'],
+  ['Operaciones', 'Comunicados de cortes fortuitos', 'Comunicado por corte de fibra en el sector norte'],
+  ['Contact Center', 'Campañas de fidelización', 'Premios para clientes antiguos por aniversario'],
+  ['Contact Center', 'Campañas de servicio al cliente', 'Difundir los canales de atención al cliente'],
+  ['Contact Center', 'Renovación de habladores', 'Cambiar los habladores de los escritorios'],
+  ['Logística y bodega', 'Brandeo de Vans, camionetas y otros vehículos', 'Brandear dos camionetas nuevas'],
+  ['Logística y bodega', 'Diseño de rosetas y otros stickers', 'Stickers para los equipos'],
+  ['Logística y bodega', 'Retiro de encomienda en bodega', 'Retirar una encomienda que llegó ayer'],
+  ['Talento Humano', 'Creación de FanPage para asesores / distribuidores', 'Crear la fan page del nuevo distribuidor'],
+  ['Talento Humano', 'Diseño de editables para reclutamiento', 'Tenemos una vacante de técnico, recibimos hojas de vida'],
+  ['Talento Humano', 'Diseño de pie de firma', 'Pie de firma para el correo de Ana'],
+  ['Talento Humano', 'Diseño de post para LinkedIn', 'Publicación de LinkedIn por el día del trabajo']
+];
+
+test('reconoce el requerimiento correcto y no molesta a quien eligió bien', () => {
+  const s = listo(), deptos = s.llamar('obtenerOpciones').departamentos, fallas = [];
+  let casos = 0, sugeridos = 0;
+  for (const [area, tipo, detalle] of EJEMPLOS) {
+    const bien = s.ctx.sugerencia_(area, tipo, detalle); if (bien) fallas.push(`bien elegido: ${tipo} -> ${bien.nombre}`);
+    for (const d of deptos) for (const otro of d.tipos) if (otro !== tipo) {
+      const r = s.ctx.sugerencia_(d.nombre, otro, detalle); casos++;
+      if (r) { sugeridos++; if (r.nombre !== tipo) fallas.push(`${detalle} [${otro}] -> ${r.nombre}`); }
+    }
+  }
+  assert.deepEqual(fallas, []); assert.ok(sugeridos / casos > 0.7, `sugirió ${sugeridos} de ${casos}`);
+  for (const [area, tipo, detalle] of [['Comercial', 'Cuñas', 'Promoción de enero, plan de 500 megas'], ['Cobranza', 'IVR', 'Por favor es urgente'], ['Cobranza', 'Post estático', 'Van a necesitar un arte con la promo de Navidad'],
+    ['Cobranza', 'IVR', 'Cambiar el mensaje cuando el cliente esté sin servicio por falta de pago'], ['Comercial', 'Perifoneos', 'Promoción de Navidad en Aloag, incluir la nueva oferta'],
+    ['Comercial', 'Implementación o edición de anuncios', 'Cambiar el precio en la campaña que está activa'], ['Contact Center', 'Campañas de servicio al cliente', 'Campaña para informar de las intermitencias'],
+    ['Talento Humano', 'Diseño de editables para reclutamiento', 'Post para buscar asesores comerciales'], ['Cobranza', 'IVR', 'Texto posterior al saludo'], ['Contact Center', 'Otros tipos de comunicación', 'Mensaje de WhatsApp para todos los clientes'], ['Cobranza', 'Animaciones', 'Recordar a los clientes la fecha de corte de su factura']])
+    assert.equal(s.ctx.sugerencia_(area, tipo, detalle), null, detalle);
+});
+
+test('si el detalle no concuerda, pregunta antes de crear y reasigna al aceptar', () => {
+  const s = listo(), malo = { ...BASE, tipo: 'IVR', detalle: 'Necesitamos una cuña para la emisora' };
+  assert.deepEqual(s.llamar('crearTicket', malo), { ok: true, sugerencia: 'Cuñas' }); assert.equal(s.filas().length, 1); assert.equal(s.correos.length, 0);
+  assert.equal(s.llamar('crearTicket', { ...malo, respuesta: 'cambiar' }).id, 'MKT-0001');
+  assert.equal(s.filas()[1][2], 'Cobranza', 'conserva el departamento que solicita'); assert.equal(s.filas()[1][3], 'Cuñas'); assert.equal(s.filas()[1][12], 'Jesús Zambrano');
+  assert.match(s.historial().at(-1)[4], /Eligió "IVR".*"Cuñas"/);
+  assert.equal(s.llamar('crearTicket', { ...malo, respuesta: 'mantener' }).ok, true); assert.equal(s.filas()[2][3], 'IVR'); assert.match(s.historial().at(-1)[4], /mantuvo "IVR"/);
+  assert.equal(s.llamar('crearTicket', { ...BASE, respuesta: 'cambiar' }).ok, true); assert.equal(s.filas()[3][3], 'IVR', 'sin sugerencia no se cambia nada');
+  assert.equal(s.llamar('actualizarTicket', s.entrar(), 'MKT-0001', { ...BASE, tipo: 'Cuñas', notas: 'x' }).ok, true, 'el panel puede editarlo');
+});
+
+test('los requerimientos que agrega un administrador también se reconocen', () => {
+  const s = listo(), t = s.entrar(), c = s.config(t); c.departamentos[0].tipos.push({ nombre: 'SMS masivo', responsable: 'diego' }); s.llamar('guardarConfiguracion', t, c);
+  assert.equal(s.ctx.sugerencia_('Cobranza', 'IVR', 'Enviar SMS masivos a clientes').nombre, 'SMS masivo');
+  const nombres = new Set(c.departamentos.flatMap(d => d.tipos.map(x => x.nombre)));
+  assert.deepEqual(Object.keys(vm(s, 'PISTAS')).filter(n => !nombres.has(n)), [], 'las pistas usan los nombres exactos');
+});
+const vm = (s, x) => require('node:vm').runInContext(x, s.ctx);
+
 test('repetir instalar no cambia claves ni duplica nada', () => {
   const s = listo(), n = s.registro.length; s.llamar('instalar');
   assert.equal(s.activadores().length, 1); assert.ok(s.entrar()); assert.ok(!s.registro.slice(n).join().includes('CLAVE DE'));

@@ -57,6 +57,42 @@ const CONFIG_INICIAL = {
   maxPorDia: 2 // requerimientos con la misma fecha requerida; 0 = sin límite
 };
 
+/**
+ * Pistas para saber si el detalle concuerda con el requerimiento: [claras, leves], separadas por coma,
+ * sin tildes ni eñes. Cualquiera indica concordancia con lo elegido;
+ * para proponer otro requerimiento hace falta al menos una clara. "*" acepta cualquier terminación y el plural ya se incluye.
+ * Los requerimientos que no estén aquí se reconocen por las palabras de su nombre.
+ */
+const PISTAS = {
+  'Animaciones': ['animacion, animad*, animar, motion, gif', 'video, reel, dinamic*, movimiento'],
+  'Campaña táctica de preventiva': ['preventiva', 'vencimiento, vencer, vence, mora, recordatorio, recordar, pago, pagar, factura, cobranza, deuda'],
+  'IVR': ['ivr, contestador*, menu telefonico, mensaje de espera, audio de espera, grabacion telefonica, central telefonica, al llamar', 'llamada, llamar, llaman, telefonic*, grabacion, grabar, saludo, locucion, mensaje, menu, escuchar'],
+  'Post estático': ['post, posteo, publicacion en redes, arte para redes, arte para instagram, arte para facebook', 'publicacion, publicar, arte, diseno, disenar, grafica, instagram, facebook, whatsapp, historia, imagen, redes'],
+  'Actualización de material BTL y PoP': ['btl, pop, material publicitario, afiche, volante, roll up, rollup, activacion, inflable, carpa', 'flyer, banner, stand, evento, feria, impreso, imprimir, impresion, material, punto de venta'],
+  'Benchmarketing actual': ['benchmark*, competencia, competidor*', 'comparativ*, comparar, mercado, precio, analisis'],
+  'Cambios en la oferta comercial': ['oferta comercial, cambio de oferta, cambio de precio, cambiar el precio, cambiar los precios, cambio* en la promocion, modificar la promocion, cambiar la promocion', 'promocion, promo, oferta, descuento, precio, plan, combo, tarifa, megas'],
+  'Cuñas': ['cuna, radial*, emisora, jingle', 'radio, spot, locucion, audio, segundos'],
+  'Editables de planes actualizados': ['editable de plan, editable de los planes, planes editables, tabla de planes, portafolio de planes', 'editable, plan, tarifa, megas, tabla'],
+  'Implementación o edición de anuncios': ['anuncio, pauta, pautar, meta ads, facebook ads, google ads, tiktok ads, ads', 'campana, segmentacion, publicidad, facebook, instagram, tiktok, google, redes, lead'],
+  'Perifoneos': ['perifone*, parlante, megafono, altavoz, altavoces', 'recorrido, recorrer, audio, locucion, barrio, sector, promocion, promo'],
+  'Renovación de diseño de oficinas': ['diseno de oficina, diseno de la oficina, fachada, rotulo, letrero, senaletica, remodela*', 'oficina, agencia, local, pintura, pintar, vinil*'],
+  'Renovación de vía pública (vallas, buses y otros)': ['valla, via publica, bus, mupi, gigantografia, publicidad exterior', 'parada, carretera, avenida, lona'],
+  'Revisión de presupuestos': ['presupuest*', 'costo, cotizacion, gasto, inversion, dinero, valor'],
+  'Comunicados de cortes fortuitos': ['corte fortuito, cortes fortuitos, corte de fibra, corte programado, cortes programados, mantenimiento programado, comunicado de corte, comunicado del corte, comunicado por corte, caida del servicio, interrupcion, intermitencia', 'sin servicio, corte, comunicado, comunicar, informar, afectacion, afectad*, falla, mantenimiento, fibra'],
+  'Campañas de fidelización': ['fideliza*, lealtad, referido, retencion, cliente antiguo, clientes antiguos', 'premio, beneficio, sorteo, aniversario, cumpleanos, campana, cliente'],
+  'Campañas de servicio al cliente': ['servicio al cliente, atencion al cliente, canales de atencion', 'reclamo, encuesta, soporte, satisfaccion, campana, cliente, atencion'],
+  'Renovación de habladores': ['hablador*', 'escritorio, mostrador, acrilico'],
+  'Otros tipos de comunicación': ['', ''],
+  'Brandeo de Vans, camionetas y otros vehículos': ['brande*, vehiculo, vehicular*, camioneta, furgoneta, vans', 'moto, auto, carro, unidad'],
+  'Diseño de rosetas y otros stickers': ['roseta, sticker, adhesivo, calcomania', 'etiqueta, impresion, imprimir'],
+  'Retiro de encomienda en bodega': ['encomienda, courier, servientrega, retirar un paquete, retirar el paquete, retiro de paquete', 'bodega, retiro, retirar, recoger, paquete, envio, llego, llegaron, caja'],
+  'Creación de FanPage para asesores / distribuidores': ['fanpage, fan page, pagina de facebook', 'asesor, distribuidor, pagina, facebook'],
+  'Diseño de editables para reclutamiento': ['recluta*, vacante, oferta laboral, ofertas laborales, oferta de trabajo, oferta de empleo, hoja de vida, hojas de vida, postula*, contratar personal, buscamos personal', 'empleo, personal, candidato, asesor, vendedor, tecnico, contratar, trabajo'],
+  'Diseño de pie de firma': ['pie de firma, firma de correo, firma del correo, firma para correo, firma para el correo, firma de email', 'firma, correo, email, cargo'],
+  'Diseño de post para LinkedIn': ['linkedin, linked in', 'post, publicacion, publicar']
+};
+const PALABRAS_COMUNES = ['diseno', 'creacion', 'renovacion', 'revision', 'cambios', 'cambio', 'otros', 'otras', 'tipos', 'para', 'del', 'los', 'las', 'con', 'por', 'una', 'actual'];
+
 const EXTENSIONES = ['doc', 'docx', 'pdf', 'xls', 'xlsx', 'mp4', 'mp3', 'wav', 'ai', 'jpg', 'jpeg', 'png'];
 const MAX_ARCHIVO = 40 * 1024 * 1024;        // Google corta las subidas en 50 MB
 const MAX_ADJUNTO_CORREO = 17 * 1024 * 1024; // en total por correo; lo demás va como enlace
@@ -129,11 +165,12 @@ function obtenerOpciones() {
 function crearTicket(datos) {
   return responder_(function () {
     const d = datos || {};
-    const area = texto_(d.area), tipo = texto_(d.tipo), detalle = texto_(d.detalle);
+    const area = texto_(d.area), detalle = texto_(d.detalle);
+    let tipo = texto_(d.tipo), nota = '';
     const solicitante = texto_(d.solicitante), email = texto_(d.email).toLowerCase(), fecha = texto_(d.fecha);
 
     if (texto_(d.sitioWeb)) fallar_('No se pudo registrar el requerimiento.'); // trampa para robots
-    const req = requerimiento_(area, tipo);
+    let req = requerimiento_(area, tipo);
     if (!req.departamento) fallar_('Selecciona el departamento que solicita.');
     if (!req.tipo) fallar_('Selecciona un requerimiento de ese departamento.');
     if (!detalle) fallar_('El detalle del requerimiento es obligatorio.');
@@ -143,6 +180,18 @@ function crearTicket(datos) {
     if (!esCorreo_(email)) fallar_('Escribe un email válido.');
     if (fecha && !esFecha_(fecha)) fallar_('La fecha no es válida.');
     if (fecha && fecha < hoy_()) fallar_('La fecha requerida no puede ser anterior a hoy.');
+
+    // Si el detalle no concuerda con lo elegido, primero se pregunta; el ticket aún no se crea.
+    const mejor = sugerencia_(area, tipo, detalle);
+    if (mejor && d.respuesta === 'cambiar') {
+      nota = 'Eligió "' + tipo + '", pero el detalle corresponde a "' + mejor.nombre + '" y aceptó el cambio.';
+      tipo = mejor.nombre;
+      req = { departamento: req.departamento, tipo: mejor }; // el departamento sigue siendo el que solicita
+    } else if (mejor && d.respuesta === 'mantener') {
+      nota = 'Por el detalle podría ser "' + mejor.nombre + '", pero la persona mantuvo "' + tipo + '".';
+    } else if (mejor) {
+      return { sugerencia: mejor.nombre };
+    }
 
     const ticket = conCandado_(function () {
       // Dentro del candado: dos personas no pueden tomar a la vez el último cupo de un día.
@@ -162,7 +211,7 @@ function crearTicket(datos) {
     // El ticket ya quedó guardado: si un correo falla, no se pierde.
     avisarNuevo_(ticket);
     const confirmado = confirmarSolicitante_(ticket);
-    anotar_(ticket.id, solicitante, 'Creó el ticket', '', [], confirmado ? 'Enviado' : 'Sin enviar');
+    anotar_(ticket.id, solicitante, 'Creó el ticket', nota, [], confirmado ? 'Enviado' : 'Sin enviar');
     return { id: ticket.id, email: email, confirmado: confirmado };
   });
 }
@@ -544,6 +593,39 @@ function hoja_(nombre) {
 function filas_(nombre, columnas) {
   const h = hoja_(nombre), ultima = h.getLastRow();
   return ultima < 2 ? [] : h.getRange(2, 1, ultima - 1, columnas).getDisplayValues();
+}
+
+/** El requerimiento que mejor concuerda con el detalle, o null si el elegido es razonable o hay dudas. */
+function sugerencia_(area, tipo, detalle) {
+  const texto = ' ' + simple_(detalle) + ' ';
+  if (pistasEn_(tipo, texto).total) return null;
+  const opciones = [];
+  config_().departamentos.forEach(function (d) {
+    d.tipos.forEach(function (t) {
+      const p = pistasEn_(t.nombre, texto);
+      if (t.nombre !== tipo && p.claras) opciones.push({ tipo: t, orden: p.total * 2 + (d.nombre === area ? 1 : 0) });
+    });
+  });
+  opciones.sort(function (a, b) { return b.orden - a.orden; });
+  if (!opciones.length || (opciones[1] && opciones[1].orden === opciones[0].orden && opciones[1].tipo.nombre !== opciones[0].tipo.nombre)) return null;
+  return opciones[0].tipo;
+}
+
+function pistasEn_(tipo, texto) {
+  const pistas = PISTAS[tipo] || [simple_(tipo),
+    simple_(tipo).split(' ').filter(function (p) { return p.length > 2 && PALABRAS_COMUNES.indexOf(p) < 0; }).join(',')];
+  const n = pistas.map(function (lista) {
+    return lista.split(',').filter(function (p) {
+      p = p.trim();
+      return p && new RegExp(' ' + p.replace(/\*/g, '[a-z0-9]*') + (p.slice(-1) === '*' ? '' : '(s|es)?') + ' ').test(texto);
+    }).length;
+  });
+  return { claras: n[0], total: n[0] * 2 + n[1] };
+}
+
+/** Minúsculas, sin tildes, eñes ni signos. */
+function simple_(t) {
+  return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
 /** Días, desde hoy, que ya no admiten requerimientos. Los tickets cancelados liberan su cupo. */

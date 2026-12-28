@@ -69,6 +69,10 @@ select:disabled{background-color:var(--suave);cursor:not-allowed}
 .dias button[aria-pressed=true]{background:var(--magenta);color:#fff;font-weight:600}
 .calendario .enlace{margin:4px 0 -4px -12px}
 
+.sugerencia{background:var(--rosa);border-radius:16px;padding:22px 24px}
+.sugerencia h2{margin-bottom:6px}.sugerencia p{margin:0 0 16px;max-width:60ch}
+.sugerencia div{display:flex;flex-wrap:wrap;gap:10px}
+
 /* Panel */
 #vistaAdmin{padding-top:12px;padding-bottom:72px}
 .entrar{max-width:400px;margin-top:28px;display:grid;gap:16px}
@@ -203,6 +207,11 @@ summary+form{margin-top:18px}
       </div>
     </div>
     <label class="trampa" aria-hidden="true">Sitio web <input type="text" name="sitioWeb" tabindex="-1" autocomplete="off"></label>
+    <div class="sugerencia" id="sugerencia" role="group" aria-labelledby="sTitulo" tabindex="-1" hidden>
+      <h2 id="sTitulo">¿Es este el requerimiento correcto?</h2>
+      <p id="sTexto"></p>
+      <div><button type="button" class="boton" id="sCambiar"></button><button type="button" class="boton sec" id="sMantener"></button></div>
+    </div>
     <div>
       <button class="boton" id="enviar">Enviar requerimiento</button>
       <p class="error" id="errorEnvio" role="alert" hidden></p>
@@ -420,7 +429,7 @@ summary+form{margin-top:18px}
   function sumarMeses(m, n) { var d = dia(m + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return iso(d).slice(0, 7); }
   function enLetras(f, o) { o.timeZone = 'UTC'; return dia(f).toLocaleDateString('es-EC', o); }
   function ponerFecha(f) {
-    $('fecha').value = f; $('fechaBoton').classList.toggle('lleno', !!f);
+    $('sugerencia').hidden = true; $('fecha').value = f; $('fechaBoton').classList.toggle('lleno', !!f);
     $('fechaBoton').textContent = f ? enLetras(f, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'Elige un día';
     marcar('fecha', '');
   }
@@ -488,17 +497,28 @@ summary+form{margin-top:18px}
     }
     return { area: v('area'), tipo: v('tipo'), detalle: v('detalle'), solicitante: v('solicitante'), email: v('email'), fecha: v('fecha'), sitioWeb: v('sitioWeb') };
   }
-  $('pedido').addEventListener('input', function (e) { var c = e.target.closest('[data-campo]'); if (c && c.classList.contains('malo')) marcar(c.dataset.campo, ''); });
+  $('pedido').addEventListener('input', function (e) { $('sugerencia').hidden = true; var c = e.target.closest('[data-campo]'); if (c && c.classList.contains('malo')) marcar(c.dataset.campo, ''); });
   $('pedido').addEventListener('submit', function (e) {
     e.preventDefault(); error('errorEnvio');
     if ($('enviar').disabled) return;
-    var d = revisar(); if (!d) return;
+    var d = revisar(); if (d) enviar(d);
+  });
+  function enviar(d) {
+    error('errorEnvio');
     var soltar = ocupar($('enviar'), 'Enviando…');
     llamar('crearTicket', d).then(function (r) {
+      if (r.sugerencia) {
+        $('sTexto').textContent = 'Elegiste "' + d.tipo + '", pero por el detalle parece que necesitas "' + r.sugerencia + '".';
+        $('sCambiar').textContent = 'Cambiar a ' + r.sugerencia; $('sMantener').textContent = 'Dejar ' + d.tipo;
+        $('sCambiar').onclick = function () { responder('cambiar'); }; $('sMantener').onclick = function () { responder('mantener'); };
+        $('sugerencia').hidden = false; $('sugerencia').focus(); $('sugerencia').scrollIntoView({ block: 'nearest' });
+        return;
+      }
       $('numero').textContent = r.id;
       $('textoListo').textContent = r.confirmado ? 'Enviamos la confirmación a ' + r.email + '. Ahí también recibirás las novedades. Si no la ves, revisa en spam.' : 'Marketing ya tiene tu requerimiento, pero no pudimos enviarte la confirmación. Anota este número.'; $('pedido').hidden = true; $('listo').hidden = false; $('listo').focus();
     }).catch(function (x) { error('errorEnvio', x.message); if (d.fecha) opciones(); }).finally(soltar);
-  });
+    function responder(x) { $('sugerencia').hidden = true; d.respuesta = x; enviar(d); }
+  }
   $('otro').onclick = function () {
     // Se conservan departamento, nombre y email: normalmente es la misma persona.
     $('detalle').value = ''; ponerFecha('');

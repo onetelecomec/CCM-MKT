@@ -159,18 +159,35 @@ test('instalar completa responsables vacíos sin tocar los cambiados', () => {
   assert.equal(de('Cuñas'), 'jesus'); assert.equal(de('IVR'), 'andres');
 });
 
-test('un día con dos requerimientos se bloquea', () => {
-  const s = listo(), t = s.entrar(), f = '2026-12-30', pedir = fecha => s.llamar('crearTicket', { ...BASE, fecha }), llenos = () => s.llamar('obtenerOpciones').diasLlenos;
-  pedir(f); assert.deepEqual(llenos(), []); pedir(f); assert.deepEqual(llenos(), [f]);
+test('dos requerimientos por día para cada responsable', () => {
+  const s = listo(), t = s.entrar(), f = '2026-12-30', pedir = (fecha, x) => s.llamar('crearTicket', { ...BASE, fecha, ...x }), llenos = () => s.llamar('obtenerOpciones').diasLlenos;
+  const andres = { tipo: 'Post estático', detalle: 'Un post' };
+  pedir(f); assert.deepEqual(llenos().jesus, []); pedir(f, { tipo: 'Animaciones', detalle: 'Un video' }); assert.deepEqual(llenos().jesus, [f], 'suma todo lo que atiende la persona');
   assert.match(pedir(f).error, /30\/12\/2026 ya está completo/); assert.equal(s.filas().length, 3);
-  assert.equal(pedir('2026-12-31').id, 'MKT-0003', 'un rechazo no gasta número'); for (let i = 0; i < 3; i++) assert.equal(pedir('').ok, true, 'sin fecha no hay límite');
-  s.llamar('responderTicket', t, 'MKT-0001', { estado: 'Terminado' }); assert.deepEqual(llenos(), [f], 'terminado sigue ocupando el día');
-  s.llamar('responderTicket', t, 'MKT-0001', { estado: 'Cancelado' }); assert.deepEqual(llenos(), []);
+  assert.equal(pedir(f, andres).id, 'MKT-0003', 'otra persona sí tiene cupo'); assert.equal(pedir(f, andres).ok, true); assert.equal(pedir(f, andres).ok, false);
+  for (let i = 0; i < 3; i++) assert.equal(pedir('').ok, true, 'sin fecha no hay límite');
+  s.llamar('responderTicket', t, 'MKT-0001', { estado: 'Terminado' }); assert.deepEqual(llenos().jesus, [f], 'terminado sigue ocupando');
+  s.llamar('delegarTicket', t, 'MKT-0001', 'veronica', ''); assert.deepEqual([llenos().jesus, llenos().veronica], [[], []], 'al delegar, el cupo pasa a la otra persona');
+  s.llamar('responderTicket', t, 'MKT-0003', { estado: 'Cancelado' }); assert.deepEqual(llenos().andres, []);
+  assert.equal(pedir(f, { detalle: 'Un sticker', respuesta: 'cambiar' }).ok, true, 'al reasignar cuenta para el nuevo responsable'); assert.deepEqual(llenos().andres, [f]);
   const c = s.config(t); assert.equal(c.maxPorDia, 2);
   for (const malo of [-1, 1.5, 'x', undefined, null, '', 51]) assert.equal(s.llamar('guardarConfiguracion', t, { ...c, maxPorDia: malo }).ok, false);
-  s.llamar('guardarConfiguracion', t, { ...c, maxPorDia: 1 }); assert.deepEqual(llenos(), [f, '2026-12-31']);
-  s.llamar('guardarConfiguracion', t, { ...c, maxPorDia: 0 }); assert.deepEqual(llenos(), []);
-  const vieja = JSON.parse(s.props.CONFIG); delete vieja.maxPorDia; s.props.CONFIG = JSON.stringify(vieja); assert.equal(s.config(t).maxPorDia, 2, 'sin ejecutar instalar');
+  s.llamar('guardarConfiguracion', t, { ...c, maxPorDia: 1 }); assert.deepEqual(llenos().jesus, [f]);
+  s.llamar('guardarConfiguracion', t, { ...c, maxPorDia: 0 }); assert.deepEqual(llenos(), {});
+});
+
+test('los feriados se bloquean y se editan en el panel', () => {
+  const s = listo(), t = s.entrar(), pedir = fecha => s.llamar('crearTicket', { ...BASE, fecha });
+  assert.match(pedir('2027-01-01').error, /01\/01\/2027 es feriado \(Año Nuevo\)/); assert.equal(pedir('2027-01-04').ok, true);
+  const c = s.config(t); assert.equal(c.feriados.length, 10);
+  for (const x of c.feriados) assert.ok(!s.ctx.esFinDeSemana_(x.fecha) && s.ctx.esFecha_(x.fecha), x.fecha);
+  for (const malo of [undefined, 'x', [{ fecha: '', nombre: 'X' }], [{ fecha: '2027-02-31', nombre: 'X' }], [{ fecha: '2027-07-23', nombre: '' }], [c.feriados[0], c.feriados[0]]])
+    assert.equal(s.llamar('guardarConfiguracion', t, { ...c, feriados: malo }).ok, false, JSON.stringify(malo));
+  const r = s.llamar('guardarConfiguracion', t, { ...c, feriados: [{ fecha: '2027-07-23', nombre: 'Cantonización' }, { fecha: '2026-12-23', nombre: 'Local' }, { fecha: '', nombre: '' }] });
+  assert.deepEqual(r.config.feriados.map(x => x.fecha), ['2026-12-23', '2027-07-23']); assert.equal(pedir('2027-01-01').ok, true); assert.match(pedir('2027-07-23').error, /Cantonización/);
+  s.correos.length = 0; s.fijarReloj(Date.parse('2026-12-23T13:00:00Z')); s.ctx.recordatorioDiario({ triggerUid: s.activadores()[0].getUniqueId() }); assert.equal(s.correos.length, 0, 'sin recordatorio en feriado');
+  const vieja = JSON.parse(s.props.CONFIG); delete vieja.maxPorDia; delete vieja.feriados; s.props.CONFIG = JSON.stringify(vieja);
+  assert.equal(s.config(t).maxPorDia, 2, 'sin ejecutar instalar'); assert.equal(s.config(t).feriados.length, 10);
 });
 
 // Detalles escritos como lo haría una persona de cada área: [departamento, lo que necesita, detalle]
@@ -207,7 +224,7 @@ test('reconoce el requerimiento correcto y no molesta a quien eligió bien', () 
   let casos = 0, sugeridos = 0;
   for (const [area, tipo, detalle] of EJEMPLOS) {
     const bien = s.ctx.sugerencia_(area, tipo, detalle); if (bien) fallas.push(`bien elegido: ${tipo} -> ${bien.nombre}`);
-    for (const d of deptos) for (const otro of d.tipos) if (otro !== tipo) {
+    for (const d of deptos) for (const { nombre: otro } of d.tipos) if (otro !== tipo) {
       const r = s.ctx.sugerencia_(d.nombre, otro, detalle); casos++;
       if (r) { sugeridos++; if (r.nombre !== tipo) fallas.push(`${detalle} [${otro}] -> ${r.nombre}`); }
     }
@@ -222,7 +239,7 @@ test('reconoce el requerimiento correcto y no molesta a quien eligió bien', () 
 
 test('si el detalle no concuerda, pregunta antes de crear y reasigna al aceptar', () => {
   const s = listo(), malo = { ...BASE, tipo: 'IVR', detalle: 'Necesitamos una cuña para la emisora' };
-  assert.deepEqual(s.llamar('crearTicket', malo), { ok: true, sugerencia: 'Cuñas' }); assert.equal(s.filas().length, 1); assert.equal(s.correos.length, 0);
+  assert.deepEqual(s.llamar('crearTicket', malo), { ok: true, sugerencia: 'Cuñas', responsable: 'jesus' }); assert.equal(s.filas().length, 1); assert.equal(s.correos.length, 0);
   assert.equal(s.llamar('crearTicket', { ...malo, respuesta: 'cambiar' }).id, 'MKT-0001');
   assert.equal(s.filas()[1][2], 'Cobranza', 'conserva el departamento que solicita'); assert.equal(s.filas()[1][3], 'Cuñas'); assert.equal(s.filas()[1][12], 'Jesús Zambrano');
   assert.match(s.historial().at(-1)[4], /Eligió "IVR".*"Cuñas"/);
@@ -242,7 +259,7 @@ const vm = (s, x) => require('node:vm').runInContext(x, s.ctx);
 test('no se puede pedir para sábado ni domingo', () => {
   const s = listo(), t = s.entrar(), pedir = fecha => s.llamar('crearTicket', { ...BASE, fecha });
   assert.match(pedir('2026-12-26').error, /no laboramos/); assert.match(pedir('2026-12-27').error, /no laboramos/); assert.equal(s.filas().length, 1);
-  assert.equal(pedir('2026-12-28').ok, true); assert.equal(pedir('2027-01-01').ok, true);
+  assert.equal(pedir('2026-12-28').ok, true); assert.equal(pedir('2027-01-04').ok, true);
   assert.equal(s.llamar('actualizarTicket', t, 'MKT-0001', { ...BASE, fecha: '2026-12-26' }).ok, true, 'el equipo sí puede, por una urgencia');
 });
 

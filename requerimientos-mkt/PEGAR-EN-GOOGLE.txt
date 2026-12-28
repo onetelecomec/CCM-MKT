@@ -54,7 +54,15 @@ const CONFIG_INICIAL = {
   correos: {}, // correo de cada administrador, por id
   recordatorio: true,
   hora: 8,
-  maxPorDia: 2 // requerimientos con la misma fecha requerida; 0 = sin límite
+  maxPorDia: 2, // requerimientos de un mismo responsable para el mismo día; 0 = sin límite
+  // Feriados nacionales de Ecuador que caen entre semana, ya trasladados. Se editan en el panel.
+  feriados: [
+    { fecha: '2027-01-01', nombre: 'Año Nuevo' }, { fecha: '2027-02-08', nombre: 'Carnaval' }, { fecha: '2027-02-09', nombre: 'Carnaval' },
+    { fecha: '2027-03-26', nombre: 'Viernes Santo' }, { fecha: '2027-04-30', nombre: 'Día del Trabajo' },
+    { fecha: '2027-05-24', nombre: 'Batalla de Pichincha' }, { fecha: '2027-08-09', nombre: 'Primer Grito de Independencia' },
+    { fecha: '2027-10-08', nombre: 'Independencia de Guayaquil' }, { fecha: '2027-11-01', nombre: 'Independencia de Cuenca' },
+    { fecha: '2027-11-02', nombre: 'Día de los Difuntos' }
+  ]
 };
 
 /**
@@ -155,9 +163,9 @@ function obtenerOpciones() {
   return responder_(function () {
     return {
       departamentos: config_().departamentos.map(function (d) {
-        return { nombre: d.nombre, tipos: d.tipos.map(function (t) { return t.nombre; }) };
+        return { nombre: d.nombre, tipos: d.tipos };
       }),
-      usuarios: USUARIOS, hoy: hoy_(), maxDetalle: MAX_DETALLE, diasLlenos: diasLlenos_()
+      usuarios: USUARIOS, hoy: hoy_(), maxDetalle: MAX_DETALLE, diasLlenos: diasLlenos_(), feriados: config_().feriados
     };
   });
 }
@@ -181,6 +189,8 @@ function crearTicket(datos) {
     if (fecha && !esFecha_(fecha)) fallar_('La fecha no es válida.');
     if (fecha && fecha < hoy_()) fallar_('La fecha requerida no puede ser anterior a hoy.');
     if (fecha && esFinDeSemana_(fecha)) fallar_('Los sábados y domingos no laboramos. Elige un día de lunes a viernes.');
+    const feriado = fecha && feriado_(fecha);
+    if (feriado) fallar_('El ' + fechaCorta_(fecha) + ' es feriado (' + feriado.nombre + '). Elige otro día.');
 
     // Si el detalle no concuerda con lo elegido, primero se pregunta; el ticket aún no se crea.
     const mejor = sugerencia_(area, tipo, detalle);
@@ -191,12 +201,14 @@ function crearTicket(datos) {
     } else if (mejor && d.respuesta === 'mantener') {
       nota = 'Por el detalle podría ser "' + mejor.nombre + '", pero la persona mantuvo "' + tipo + '".';
     } else if (mejor) {
-      return { sugerencia: mejor.nombre };
+      return { sugerencia: mejor.nombre, responsable: mejor.responsable };
     }
 
     const ticket = conCandado_(function () {
       // Dentro del candado: dos personas no pueden tomar a la vez el último cupo de un día.
-      if (fecha && diasLlenos_().indexOf(fecha) >= 0) fallar_('El ' + fechaCorta_(fecha) + ' ya está completo. Elige otro día.');
+      if (fecha && (diasLlenos_()[req.tipo.responsable || ''] || []).indexOf(fecha) >= 0) {
+        fallar_('El ' + fechaCorta_(fecha) + ' ya está completo para ese requerimiento. Elige otro día.');
+      }
       limitarIngresos_();
       const props = PropertiesService.getScriptProperties();
       const n = Number(props.getProperty('ULTIMO') || 0) + 1;
@@ -403,13 +415,14 @@ function guardarConfiguracion(token, nueva) {
       if (correo) correos[u.id] = correo;
     });
     const c = { departamentos: departamentos_(n.departamentos), correo: texto_(n.correo).toLowerCase(), correos: correos,
-      recordatorio: n.recordatorio === true, hora: Number(n.hora), maxPorDia: typeof n.maxPorDia === 'number' ? n.maxPorDia : NaN };
+      recordatorio: n.recordatorio === true, hora: Number(n.hora), maxPorDia: typeof n.maxPorDia === 'number' ? n.maxPorDia : NaN,
+      feriados: feriados_(n.feriados) };
     if (!esCorreo_(c.correo)) fallar_('El correo de avisos no es válido.');
     if (!(c.hora >= 0 && c.hora <= 23 && c.hora % 1 === 0)) fallar_('La hora no es válida.');
     if (!(c.maxPorDia >= 0 && c.maxPorDia <= 50 && c.maxPorDia % 1 === 0)) fallar_('El máximo por día debe ser un número entre 0 y 50.');
     const json = JSON.stringify(c);
     // Google admite 9 KB por propiedad; las tildes ocupan 2 bytes.
-    if (unescape(encodeURIComponent(json)).length > 8800) fallar_('La lista es demasiado larga. Acorta o quita algunos requerimientos.');
+    if (unescape(encodeURIComponent(json)).length > 8800) fallar_('La lista es demasiado larga. Quita algunos requerimientos o feriados pasados.');
     PropertiesService.getScriptProperties().setProperty('CONFIG', json);
     programarRecordatorio_(c);
     return { config: c };
@@ -436,7 +449,7 @@ function recordatorioDiario(e) {
   if (!esActivador) return;
   const c = config_();
   const dia = Number(Utilities.formatDate(new Date(), ZONA, 'u')); // 1 = lunes … 7 = domingo
-  if (!c.recordatorio || dia > 5) return;
+  if (!c.recordatorio || dia > 5 || feriado_(hoy_())) return;
   const abiertos = pendientes_();
   if (!abiertos.length) return;
   enviar_({
@@ -633,14 +646,39 @@ function esFinDeSemana_(fecha) {
   return new Date(fecha + 'T00:00:00Z').getUTCDay() % 6 === 0;
 }
 
-/** Días, desde hoy, que ya no admiten requerimientos. Los tickets cancelados liberan su cupo. */
+/** Por responsable (id, o '' si no tiene): días desde hoy que ya no admiten más. Los cancelados liberan su cupo. */
 function diasLlenos_() {
-  const maximo = config_().maxPorDia, hoy = hoy_(), cuenta = {};
-  if (!maximo) return [];
+  const maximo = config_().maxPorDia, hoy = hoy_(), cuenta = {}, llenos = {};
+  if (!maximo) return llenos;
   leerTickets_().forEach(function (t) {
-    if (t.fecha >= hoy && t.estado !== 'Cancelado') cuenta[t.fecha] = (cuenta[t.fecha] || 0) + 1;
+    if (!(t.fecha >= hoy) || t.estado === 'Cancelado') return;
+    const u = usuarioPorNombre_(t.responsable), id = u ? u.id : '';
+    cuenta[id] = cuenta[id] || {};
+    cuenta[id][t.fecha] = (cuenta[id][t.fecha] || 0) + 1;
   });
-  return Object.keys(cuenta).filter(function (f) { return cuenta[f] >= maximo; }).sort();
+  Object.keys(cuenta).forEach(function (id) {
+    llenos[id] = Object.keys(cuenta[id]).filter(function (f) { return cuenta[id][f] >= maximo; }).sort();
+  });
+  return llenos;
+}
+
+function feriado_(fecha) {
+  return config_().feriados.filter(function (x) { return x.fecha === fecha; })[0];
+}
+
+function feriados_(lista) {
+  if (!Array.isArray(lista)) fallar_('La lista de feriados no es válida.');
+  const vistos = {};
+  const limpia = lista.map(function (x) { return { fecha: texto_(x && x.fecha), nombre: texto_(x && x.nombre).replace(/\s+/g, ' ') }; })
+    .filter(function (x) { return x.fecha || x.nombre; });
+  limpia.forEach(function (x) {
+    if (!esFecha_(x.fecha)) fallar_('Completa la fecha del feriado "' + x.nombre + '".');
+    if (!x.nombre) fallar_('Escribe el nombre del feriado del ' + fechaCorta_(x.fecha) + '.');
+    if (x.nombre.length > 60) fallar_('El nombre de un feriado es demasiado largo.');
+    if (vistos[x.fecha]) fallar_('El ' + fechaCorta_(x.fecha) + ' está repetido en los feriados.');
+    vistos[x.fecha] = true;
+  });
+  return limpia.sort(function (a, b) { return a.fecha.localeCompare(b.fecha); });
 }
 
 function leerTickets_() {
@@ -918,6 +956,7 @@ function paginaHtml_() {
   ".dias button:hover{background:var(--rosa)}",
   ".dias button:disabled{color:#7d92a5;background:none;cursor:not-allowed}",
   ".dias button.completo{text-decoration:line-through;text-decoration-thickness:2px;background:#eceff2;color:#5d6f80}",
+  ".dias button.feriado{background:#ece5f4;color:#5f3f86;font-weight:600}",
   ".dias button[aria-pressed=true]{background:var(--magenta);color:#fff;font-weight:600}",
   ".calendario .enlace{margin:4px 0 -4px -12px}",
   "",
@@ -986,6 +1025,8 @@ function paginaHtml_() {
   ".config{display:grid;grid-template-columns:1fr 1fr;gap:44px 56px;align-items:start}",
   ".config section{display:grid;gap:14px}",
   ".opcion{display:flex;gap:8px}",
+  ".feriados{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px}",
+  ".feriados input[type=date]{flex:0 0 170px;width:170px}.feriados input[type=text]{min-width:0}",
   ".opcion button{flex:none;border:1.5px solid var(--linea);background:#fff;border-radius:10px;padding:0 14px;color:var(--gris)}",
   ".opcion button:hover{border-color:var(--magenta);color:var(--magenta-osc)}",
   ".casilla{display:flex;gap:12px;align-items:center;min-height:44px}",
@@ -996,13 +1037,14 @@ function paginaHtml_() {
   "@media (max-width:760px){",
   "  .ancho{padding-left:18px;padding-right:18px}",
   "  .mitades,.config,dialog .par{grid-template-columns:1fr}",
-  "  .filtros{grid-template-columns:1fr}",
+  "  .filtros,.feriados{grid-template-columns:1fr}",
   "  thead{display:none}",
   "  table,tbody,tr,td{display:block}",
   "  tr{padding:14px 0;border-bottom:1px solid var(--linea)}",
   "  td{border:0;padding:2px 0}",
   "  .caja{padding:20px}",
   "  .linea,.opcion{flex-wrap:wrap}.linea>input,.linea>select,.opcion>input{flex:1 1 100%}.opcion select{flex:1 1 60%}",
+  "  .feriados input[type=date]{flex:1 1 60%}.feriados input[type=text]{order:3}.feriados{gap:20px}",
   "}",
   "</style>",
   "</head>",
@@ -1052,6 +1094,7 @@ function paginaHtml_() {
   "        <div class=\"calendario\" id=\"calendario\" role=\"dialog\" aria-label=\"Elige un día\" hidden>",
   "          <div class=\"mes\"><button type=\"button\" id=\"mesAntes\" aria-label=\"Mes anterior\">‹</button><strong id=\"mesNombre\" aria-live=\"polite\"></strong><button type=\"button\" id=\"mesDespues\" aria-label=\"Mes siguiente\">›</button></div>",
   "          <p class=\"ayuda\" style=\"margin:0;text-align:center\">Atendemos de lunes a viernes.</p>",
+  "          <p class=\"ayuda\" style=\"margin:0 0 6px;text-align:center\" id=\"hayFeriados\" hidden></p>",
   "          <p class=\"ayuda\" style=\"margin:0 0 6px;text-align:center\" id=\"hayLlenos\">Los días tachados ya están completos.</p>",
   "          <div class=\"dias semana\" aria-hidden=\"true\"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>",
   "          <div class=\"dias\" id=\"dias\"></div>",
@@ -1128,12 +1171,18 @@ function paginaHtml_() {
   "          <div id=\"cDeptos\"></div>",
   "          <div><button type=\"button\" class=\"boton sec\" id=\"agregarDepto\">Agregar departamento</button></div>",
   "        </section>",
+  "        <section class=\"todo\">",
+  "          <h2>Feriados</h2>",
+  "          <p class=\"ayuda\" style=\"margin:0\">Estos días se bloquean en el formulario y no sale el recordatorio. Agrega aquí también los feriados locales.</p>",
+  "          <div id=\"cFeriados\" class=\"feriados\"></div>",
+  "          <div><button type=\"button\" class=\"boton sec\" id=\"agregarFeriado\">Agregar feriado</button></div>",
+  "        </section>",
   "        <section><h2>Correos del equipo</h2><p class=\"ayuda\" style=\"margin:0\">Cada persona recibe aquí los tickets que se le asignan o delegan.</p><div id=\"cCorreos\" style=\"display:grid;gap:14px\"></div></section>",
   "        <section>",
   "          <h2>Avisos generales</h2>",
   "          <div><label class=\"etiqueta\" for=\"cCorreo\">Correo que recibe todos los tickets</label><input type=\"email\" id=\"cCorreo\"></div>",
   "          <label class=\"casilla\"><input type=\"checkbox\" id=\"cRec\"> <span>Enviar un recordatorio de pendientes de lunes a viernes</span></label>",
-  "          <div><label class=\"etiqueta\" for=\"cMax\">Máximo de requerimientos para un mismo día</label><input type=\"number\" id=\"cMax\" min=\"0\" max=\"50\" step=\"1\"><p class=\"ayuda\">Al llegar al máximo, ese día se bloquea en el formulario. Con 0 no hay límite.</p></div>",
+  "          <div><label class=\"etiqueta\" for=\"cMax\">Máximo de requerimientos por día para cada responsable</label><input type=\"number\" id=\"cMax\" min=\"0\" max=\"50\" step=\"1\"><p class=\"ayuda\">Al llegar al máximo, ese día se bloquea en el formulario para lo que atiende esa persona. Con 0 no hay límite.</p></div>",
   "          <div id=\"cajaHora\"><label class=\"etiqueta\" for=\"cHora\">Hora del recordatorio</label><select id=\"cHora\"></select></div>",
   "        </section>",
   "        <div class=\"guardar\"><button class=\"boton\">Guardar configuración</button><p class=\"error\" id=\"errorConfig\" role=\"alert\" style=\"margin:0\" hidden></p></div>",
@@ -1263,20 +1312,30 @@ function paginaHtml_() {
   "    $('tipo').disabled = !hay;",
   "  }",
   "  $('area').addEventListener('change', function () { pintarTipos(''); marcar('tipo', ''); });",
+  "  $('tipo').addEventListener('change', function () { propuesto = null; revisarFecha(); });",
   "  function opciones() {",
   "    return llamar('obtenerOpciones').then(function (r) {",
   "      deptos = r.departamentos;",
   "      llenar($('area'), [['', 'Selecciona tu departamento']].concat(deptos.map(function (d) { return par(d.nombre); })), $('area').value);",
   "      pintarTipos($('tipo').value);",
   "      llenar($('quien'), [['', 'Selecciona tu nombre']].concat(r.usuarios.map(function (u) { return [u.id, u.nombre]; })), $('quien').value);",
-  "      hoy = r.hoy; llenos = r.diasLlenos; maxDetalle = r.maxDetalle; $('fechaBoton').disabled = false;",
-  "      if (llenos.indexOf($('fecha').value) >= 0) { ponerFecha(''); marcar('fecha', 'El día que elegiste ya se completó. Elige otro.'); }",
+  "      hoy = r.hoy; llenos = r.diasLlenos; feriados = {}; r.feriados.forEach(function (x) { feriados[x.fecha] = x.nombre; }); maxDetalle = r.maxDetalle; $('fechaBoton').disabled = false;",
+  "      revisarFecha();",
   "      if (!$('calendario').hidden) pintarMes();",
   "    }).catch(function (e) { error('errorEnvio', e.message + ' Recarga la página.'); error('errorClave', e.message + ' Recarga la página.'); });",
   "  }",
   "",
   "  /* Calendario propio: el del navegador no permite bloquear días sueltos. Las fechas se calculan en UTC para que no se corran. */",
-  "  var hoy = '', llenos = [], mes = '';",
+  "  var hoy = '', llenos = {}, feriados = {}, mes = '', propuesto = null;",
+  "  /* El cupo es por responsable: depende del requerimiento elegido y, si aceptó otro propuesto, también de ese. */",
+  "  function lleno(f) {",
+  "    var d = deptos.filter(function (x) { return x.nombre === $('area').value; })[0];",
+  "    var t = d && d.tipos.filter(function (x) { return x.nombre === $('tipo').value; })[0];",
+  "    return [t && (t.responsable || ''), propuesto].some(function (r) { return r != null && (llenos[r] || []).indexOf(f) >= 0; });",
+  "  }",
+  "  function revisarFecha() {",
+  "    if ($('fecha').value && lleno($('fecha').value)) { ponerFecha(''); marcar('fecha', 'Ese día ya está completo para este requerimiento. Elige otro.'); }",
+  "  }",
   "  function dia(f) { return new Date(f + 'T00:00:00Z'); }",
   "  function iso(d) { return d.toISOString().slice(0, 10); }",
   "  function sumarMeses(m, n) { var d = dia(m + '-01'); d.setUTCMonth(d.getUTCMonth() + n); return iso(d).slice(0, 7); }",
@@ -1287,20 +1346,22 @@ function paginaHtml_() {
   "    marcar('fecha', '');",
   "  }",
   "  function pintarMes() {",
-  "    var d = dia(mes + '-01'), celdas = [], hayLlenos = false;",
+  "    var d = dia(mes + '-01'), celdas = [], hayLlenos = false, delMes = [];",
   "    $('mesNombre').textContent = enLetras(mes + '-01', { month: 'long', year: 'numeric' });",
   "    $('mesAntes').disabled = mes <= hoy.slice(0, 7); $('mesDespues').disabled = mes >= sumarMeses(hoy.slice(0, 7), 12);",
   "    for (; iso(d).slice(0, 7) === mes; d.setUTCDate(d.getUTCDate() + 1)) {",
-  "      var f = iso(d), b = el('button', '', d.getUTCDate()), descanso = d.getUTCDay() % 6 === 0, completo = !descanso && llenos.indexOf(f) >= 0;",
-  "      b.type = 'button'; b.dataset.f = f; b.disabled = f < hoy || completo || descanso;",
-  "      b.setAttribute('aria-label', enLetras(f, { weekday: 'long', day: 'numeric', month: 'long' }) + (completo ? ', completo' : descanso ? ', no laborable' : ''));",
+  "      var f = iso(d), b = el('button', '', d.getUTCDate()), feriado = feriados[f], descanso = d.getUTCDay() % 6 === 0, completo = !descanso && !feriado && lleno(f);",
+  "      b.type = 'button'; b.dataset.f = f; b.disabled = f < hoy || completo || descanso || !!feriado;",
+  "      b.setAttribute('aria-label', enLetras(f, { weekday: 'long', day: 'numeric', month: 'long' }) + (completo ? ', completo' : feriado ? ', feriado: ' + feriado : descanso ? ', no laborable' : ''));",
   "      if (descanso) b.title = 'No laboramos';",
   "      b.setAttribute('aria-pressed', f === $('fecha').value);",
+  "      if (feriado) { b.className = 'feriado'; b.title = 'Feriado: ' + feriado; delMes.push(d.getUTCDate() + ', ' + feriado); }",
   "      if (completo) { b.className = 'completo'; b.title = 'Día completo'; hayLlenos = true; }",
   "      if (!celdas.length) b.style.gridColumnStart = (d.getUTCDay() + 6) % 7 + 1;",
   "      celdas.push(b);",
   "    }",
   "    $('dias').replaceChildren.apply($('dias'), celdas);",
+  "    $('hayFeriados').hidden = !delMes.length; $('hayFeriados').textContent = 'Feriado: ' + delMes.join('; ') + '.';",
   "    $('hayLlenos').hidden = !hayLlenos; $('fechaQuitar').hidden = !$('fecha').value;",
   "  }",
   "  function abrirCalendario(abrir) {",
@@ -1362,6 +1423,7 @@ function paginaHtml_() {
   "    var soltar = ocupar($('enviar'), 'Enviando…');",
   "    llamar('crearTicket', d).then(function (r) {",
   "      if (r.sugerencia) {",
+  "        d.propuesto = r.responsable || '';",
   "        $('sTexto').textContent = 'Elegiste \"' + d.tipo + '\", pero por el detalle parece que necesitas \"' + r.sugerencia + '\".';",
   "        $('sCambiar').textContent = 'Cambiar a ' + r.sugerencia; $('sMantener').textContent = 'Dejar ' + d.tipo;",
   "        $('sCambiar').onclick = function () { responder('cambiar'); }; $('sMantener').onclick = function () { responder('mantener'); };",
@@ -1371,11 +1433,11 @@ function paginaHtml_() {
   "      $('numero').textContent = r.id;",
   "      $('textoListo').textContent = r.confirmado ? 'Enviamos la confirmación a ' + r.email + '. Ahí también recibirás las novedades. Si no la ves, revisa en spam.' : 'Marketing ya tiene tu requerimiento, pero no pudimos enviarte la confirmación. Anota este número.'; $('pedido').hidden = true; $('listo').hidden = false; $('listo').focus();",
   "    }).catch(function (x) { error('errorEnvio', x.message); if (d.fecha) opciones(); }).finally(soltar);",
-  "    function responder(x) { $('sugerencia').hidden = true; d.respuesta = x; enviar(d); }",
+  "    function responder(x) { $('sugerencia').hidden = true; d.respuesta = x; propuesto = x === 'cambiar' ? d.propuesto : null; enviar(d); }",
   "  }",
   "  $('otro').onclick = function () {",
   "    // Se conservan departamento, nombre y email: normalmente es la misma persona.",
-  "    $('detalle').value = ''; ponerFecha('');",
+  "    $('detalle').value = ''; propuesto = null; ponerFecha('');",
   "    $('tipo').value = '';",
   "    $('listo').hidden = true; $('pedido').hidden = false; window.scrollTo(0, 0); opciones();",
   "  };",
@@ -1616,9 +1678,21 @@ function paginaHtml_() {
   "      var d = el('div'), l = el('label', 'etiqueta', u.nombre), i = el('input');",
   "      i.type = 'email'; i.id = 'correo-' + u.id; l.htmlFor = i.id; i.value = c.correos[u.id] || ''; d.append(l, i); return d;",
   "    }));",
+  "    $('cFeriados').replaceChildren.apply($('cFeriados'), c.feriados.map(filaFeriado));",
   "    $('cCorreo').value = c.correo; $('cMax').value = c.maxPorDia; $('cRec').checked = c.recordatorio; $('cajaHora').hidden = !c.recordatorio;",
   "    var h = []; for (var i = 0; i < 24; i++) h.push([String(i), ('0' + i).slice(-2) + ':00']);",
   "    llenar($('cHora'), h, String(c.hora));",
+  "  }",
+  "  function filaFeriado(x) {",
+  "    var d = el('div', 'opcion'), f = el('input'), n = el('input'), b = el('button', '', 'Quitar');",
+  "    f.type = 'date'; f.value = x.fecha; f.setAttribute('aria-label', 'Fecha del feriado');",
+  "    n.type = 'text'; n.maxLength = 60; n.value = x.nombre; n.placeholder = 'Nombre del feriado'; n.setAttribute('aria-label', 'Nombre del feriado');",
+  "    b.type = 'button'; b.onclick = function () { d.remove(); };",
+  "    d.append(f, n, b); return d;",
+  "  }",
+  "  $('agregarFeriado').onclick = function () { var f = filaFeriado({ fecha: '', nombre: '' }); $('cFeriados').append(f); f.firstChild.focus(); };",
+  "  function leerFeriados() {",
+  "    return [].map.call($('cFeriados').children, function (d) { return { fecha: d.children[0].value, nombre: d.children[1].value }; });",
   "  }",
   "  $('cRec').onchange = function () { $('cajaHora').hidden = !$('cRec').checked; };",
   "  function leerDeptos() {",
@@ -1629,7 +1703,7 @@ function paginaHtml_() {
   "  $('config').addEventListener('submit', function (e) {",
   "    e.preventDefault(); error('errorConfig');",
   "    var soltar = ocupar($('config').querySelector('.guardar .boton'), 'Guardando…');",
-  "    llamar('guardarConfiguracion', token, { departamentos: leerDeptos(), correos: datos.usuarios.reduce(function (o, u) { o[u.id] = $('correo-' + u.id).value; return o; }, {}), correo: $('cCorreo').value, maxPorDia: $('cMax').value === '' ? -1 : Number($('cMax').value), recordatorio: $('cRec').checked, hora: Number($('cHora').value) })",
+  "    llamar('guardarConfiguracion', token, { departamentos: leerDeptos(), feriados: leerFeriados(), correos: datos.usuarios.reduce(function (o, u) { o[u.id] = $('correo-' + u.id).value; return o; }, {}), correo: $('cCorreo').value, maxPorDia: $('cMax').value === '' ? -1 : Number($('cMax').value), recordatorio: $('cRec').checked, hora: Number($('cHora').value) })",
   "      .then(function (r) { datos.config = r.config; pintarConfig(); filtros(); pintar(); avisar('Configuración guardada'); })",
   "      .catch(function (x) { error('errorConfig', x.message); }).finally(soltar);",
   "  });",

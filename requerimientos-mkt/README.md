@@ -10,8 +10,10 @@ los tickets se guardan en una hoja de Google y los correos salen solos.
 - **Concordancia:** si el detalle no corresponde al requerimiento elegido, el formulario propone el correcto (de
   cualquier departamento) antes de crear el ticket, y queda anotado en el historial. Se basa en palabras clave: la
   lista `PISTAS` de `Codigo.gs`. Si hay dudas, no pregunta nada.
-- **Cupo por día:** cuando un día ya tiene 2 requerimientos (se cambia en el panel) se bloquea en el calendario del
-  formulario. Los cancelados liberan su cupo. Sábados y domingos siempre están bloqueados. Los administradores sí pueden mover un ticket a un día completo.
+- **Cupo por día:** cuando un responsable ya tiene 2 requerimientos para un día (se cambia en el panel), ese día se
+  bloquea en el calendario para lo que atiende esa persona. Los cancelados liberan su cupo.
+- **Días no laborables:** sábados, domingos y feriados están bloqueados. Vienen los feriados nacionales de 2027; en el
+  panel se agregan los locales y los de los años siguientes. Los administradores sí pueden usar cualquier fecha.
 - **Correos:** cada ticket avisa a `requerimientosmkt@one.com.ec` y al responsable, y confirma al solicitante.
 - **Panel** para cuatro administradores, cada uno con su clave: Andrés Naranjo, Diego Cedeño, Verónica Gómez
   y Jesús Zambrano. Los cuatro tienen los mismos permisos.

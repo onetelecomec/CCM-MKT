@@ -54,7 +54,15 @@ const CONFIG_INICIAL = {
   correos: {}, // correo de cada administrador, por id
   recordatorio: true,
   hora: 8,
-  maxPorDia: 2 // requerimientos con la misma fecha requerida; 0 = sin límite
+  maxPorDia: 2, // requerimientos de un mismo responsable para el mismo día; 0 = sin límite
+  // Feriados nacionales de Ecuador que caen entre semana, ya trasladados. Se editan en el panel.
+  feriados: [
+    { fecha: '2027-01-01', nombre: 'Año Nuevo' }, { fecha: '2027-02-08', nombre: 'Carnaval' }, { fecha: '2027-02-09', nombre: 'Carnaval' },
+    { fecha: '2027-03-26', nombre: 'Viernes Santo' }, { fecha: '2027-04-30', nombre: 'Día del Trabajo' },
+    { fecha: '2027-05-24', nombre: 'Batalla de Pichincha' }, { fecha: '2027-08-09', nombre: 'Primer Grito de Independencia' },
+    { fecha: '2027-10-08', nombre: 'Independencia de Guayaquil' }, { fecha: '2027-11-01', nombre: 'Independencia de Cuenca' },
+    { fecha: '2027-11-02', nombre: 'Día de los Difuntos' }
+  ]
 };
 
 /**
@@ -155,9 +163,9 @@ function obtenerOpciones() {
   return responder_(function () {
     return {
       departamentos: config_().departamentos.map(function (d) {
-        return { nombre: d.nombre, tipos: d.tipos.map(function (t) { return t.nombre; }) };
+        return { nombre: d.nombre, tipos: d.tipos };
       }),
-      usuarios: USUARIOS, hoy: hoy_(), maxDetalle: MAX_DETALLE, diasLlenos: diasLlenos_()
+      usuarios: USUARIOS, hoy: hoy_(), maxDetalle: MAX_DETALLE, diasLlenos: diasLlenos_(), feriados: config_().feriados
     };
   });
 }
@@ -181,6 +189,8 @@ function crearTicket(datos) {
     if (fecha && !esFecha_(fecha)) fallar_('La fecha no es válida.');
     if (fecha && fecha < hoy_()) fallar_('La fecha requerida no puede ser anterior a hoy.');
     if (fecha && esFinDeSemana_(fecha)) fallar_('Los sábados y domingos no laboramos. Elige un día de lunes a viernes.');
+    const feriado = fecha && feriado_(fecha);
+    if (feriado) fallar_('El ' + fechaCorta_(fecha) + ' es feriado (' + feriado.nombre + '). Elige otro día.');
 
     // Si el detalle no concuerda con lo elegido, primero se pregunta; el ticket aún no se crea.
     const mejor = sugerencia_(area, tipo, detalle);
@@ -191,12 +201,14 @@ function crearTicket(datos) {
     } else if (mejor && d.respuesta === 'mantener') {
       nota = 'Por el detalle podría ser "' + mejor.nombre + '", pero la persona mantuvo "' + tipo + '".';
     } else if (mejor) {
-      return { sugerencia: mejor.nombre };
+      return { sugerencia: mejor.nombre, responsable: mejor.responsable };
     }
 
     const ticket = conCandado_(function () {
       // Dentro del candado: dos personas no pueden tomar a la vez el último cupo de un día.
-      if (fecha && diasLlenos_().indexOf(fecha) >= 0) fallar_('El ' + fechaCorta_(fecha) + ' ya está completo. Elige otro día.');
+      if (fecha && (diasLlenos_()[req.tipo.responsable || ''] || []).indexOf(fecha) >= 0) {
+        fallar_('El ' + fechaCorta_(fecha) + ' ya está completo para ese requerimiento. Elige otro día.');
+      }
       limitarIngresos_();
       const props = PropertiesService.getScriptProperties();
       const n = Number(props.getProperty('ULTIMO') || 0) + 1;
@@ -403,13 +415,14 @@ function guardarConfiguracion(token, nueva) {
       if (correo) correos[u.id] = correo;
     });
     const c = { departamentos: departamentos_(n.departamentos), correo: texto_(n.correo).toLowerCase(), correos: correos,
-      recordatorio: n.recordatorio === true, hora: Number(n.hora), maxPorDia: typeof n.maxPorDia === 'number' ? n.maxPorDia : NaN };
+      recordatorio: n.recordatorio === true, hora: Number(n.hora), maxPorDia: typeof n.maxPorDia === 'number' ? n.maxPorDia : NaN,
+      feriados: feriados_(n.feriados) };
     if (!esCorreo_(c.correo)) fallar_('El correo de avisos no es válido.');
     if (!(c.hora >= 0 && c.hora <= 23 && c.hora % 1 === 0)) fallar_('La hora no es válida.');
     if (!(c.maxPorDia >= 0 && c.maxPorDia <= 50 && c.maxPorDia % 1 === 0)) fallar_('El máximo por día debe ser un número entre 0 y 50.');
     const json = JSON.stringify(c);
     // Google admite 9 KB por propiedad; las tildes ocupan 2 bytes.
-    if (unescape(encodeURIComponent(json)).length > 8800) fallar_('La lista es demasiado larga. Acorta o quita algunos requerimientos.');
+    if (unescape(encodeURIComponent(json)).length > 8800) fallar_('La lista es demasiado larga. Quita algunos requerimientos o feriados pasados.');
     PropertiesService.getScriptProperties().setProperty('CONFIG', json);
     programarRecordatorio_(c);
     return { config: c };
@@ -436,7 +449,7 @@ function recordatorioDiario(e) {
   if (!esActivador) return;
   const c = config_();
   const dia = Number(Utilities.formatDate(new Date(), ZONA, 'u')); // 1 = lunes … 7 = domingo
-  if (!c.recordatorio || dia > 5) return;
+  if (!c.recordatorio || dia > 5 || feriado_(hoy_())) return;
   const abiertos = pendientes_();
   if (!abiertos.length) return;
   enviar_({
@@ -633,14 +646,39 @@ function esFinDeSemana_(fecha) {
   return new Date(fecha + 'T00:00:00Z').getUTCDay() % 6 === 0;
 }
 
-/** Días, desde hoy, que ya no admiten requerimientos. Los tickets cancelados liberan su cupo. */
+/** Por responsable (id, o '' si no tiene): días desde hoy que ya no admiten más. Los cancelados liberan su cupo. */
 function diasLlenos_() {
-  const maximo = config_().maxPorDia, hoy = hoy_(), cuenta = {};
-  if (!maximo) return [];
+  const maximo = config_().maxPorDia, hoy = hoy_(), cuenta = {}, llenos = {};
+  if (!maximo) return llenos;
   leerTickets_().forEach(function (t) {
-    if (t.fecha >= hoy && t.estado !== 'Cancelado') cuenta[t.fecha] = (cuenta[t.fecha] || 0) + 1;
+    if (!(t.fecha >= hoy) || t.estado === 'Cancelado') return;
+    const u = usuarioPorNombre_(t.responsable), id = u ? u.id : '';
+    cuenta[id] = cuenta[id] || {};
+    cuenta[id][t.fecha] = (cuenta[id][t.fecha] || 0) + 1;
   });
-  return Object.keys(cuenta).filter(function (f) { return cuenta[f] >= maximo; }).sort();
+  Object.keys(cuenta).forEach(function (id) {
+    llenos[id] = Object.keys(cuenta[id]).filter(function (f) { return cuenta[id][f] >= maximo; }).sort();
+  });
+  return llenos;
+}
+
+function feriado_(fecha) {
+  return config_().feriados.filter(function (x) { return x.fecha === fecha; })[0];
+}
+
+function feriados_(lista) {
+  if (!Array.isArray(lista)) fallar_('La lista de feriados no es válida.');
+  const vistos = {};
+  const limpia = lista.map(function (x) { return { fecha: texto_(x && x.fecha), nombre: texto_(x && x.nombre).replace(/\s+/g, ' ') }; })
+    .filter(function (x) { return x.fecha || x.nombre; });
+  limpia.forEach(function (x) {
+    if (!esFecha_(x.fecha)) fallar_('Completa la fecha del feriado "' + x.nombre + '".');
+    if (!x.nombre) fallar_('Escribe el nombre del feriado del ' + fechaCorta_(x.fecha) + '.');
+    if (x.nombre.length > 60) fallar_('El nombre de un feriado es demasiado largo.');
+    if (vistos[x.fecha]) fallar_('El ' + fechaCorta_(x.fecha) + ' está repetido en los feriados.');
+    vistos[x.fecha] = true;
+  });
+  return limpia.sort(function (a, b) { return a.fecha.localeCompare(b.fecha); });
 }
 
 function leerTickets_() {

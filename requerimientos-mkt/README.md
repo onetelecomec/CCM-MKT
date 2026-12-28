@@ -71,9 +71,10 @@ El instalador no pide permisos de administrador.
   persona; se admiten 5 por persona.
 - Consulta el sitio cada minuto (`doPost` en `Codigo.gs`). Lo ocurrido con la PC apagada se avisa al encenderla.
 - Los cambios del sitio se ven sin reinstalar. Solo hay que reinstalar si cambia algo dentro de `app/`.
-- Para crear el instalador en Linux: descargar `electron-vX-win32-x64.zip` de las publicaciones de Electron, tener
-  `nsis` y `resedit`, y ejecutar `node app/construir.js <zip> <carpeta>`. Tarda unos 5 minutos. El instalador no está
-  firmado, así que Windows muestra un aviso la primera vez, y no se guarda en el repositorio por su tamaño (100 MB).
+- `node app/construir.js <carpeta>` crea el instalador en Linux (requiere `apt install nsis`). Pesa unos 300 KB: al
+  instalar descarga Electron, el motor (150 MB), desde sus publicaciones oficiales en GitHub y comprueba su huella.
+  Si la red lo bloquea, usa el `.zip` de Electron que esté junto al instalador.
+- El instalador no está firmado, así que Windows muestra un aviso la primera vez.
 
 ## Probar en local
 

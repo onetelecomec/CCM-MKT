@@ -178,7 +178,7 @@ function pintarBandeja() {
 function identificarAcceso() {
   if (!conWindows()) return;
   const enlace = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', NOMBRE + '.lnk');
-  const datos = { target: process.execPath, appUserModelId: ID, icon: process.execPath, iconIndex: 0, description: NOMBRE };
+  const datos = { target: process.execPath, appUserModelId: ID, icon: ICONO, iconIndex: 0, description: NOMBRE };
   try { if (!fs.existsSync(enlace) || !shell.writeShortcutLink(enlace, 'update', datos)) shell.writeShortcutLink(enlace, 'create', datos); } catch {}
 }
 

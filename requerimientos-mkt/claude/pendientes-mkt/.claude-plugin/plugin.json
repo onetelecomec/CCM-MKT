@@ -1,0 +1,25 @@
+{
+  "name": "pendientes-mkt",
+  "version": "1.0.0",
+  "description": "Tus requerimientos pendientes de Marketing al lado del chat, con un aviso cuando te asignan algo.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "persona": {
+      "type": "string",
+      "title": "¿Quién eres?",
+      "description": "Verás solo los pendientes de esta persona.",
+      "options": [
+        "Elegir en el panel",
+        "Andrés Naranjo",
+        "Diego Cedeño",
+        "Jesús Zambrano",
+        "Verónica Gómez"
+      ],
+      "default": "Elegir en el panel"
+    }
+  },
+  "author": {
+    "name": "ONE Telecom"
+  },
+  "license": "UNLICENSED"
+}

@@ -61,13 +61,10 @@ Así el enlace no cambia.
   nadie puede usarlo para enviar textos a direcciones ajenas.
 - Para cambiar a los administradores se edita la lista `USUARIOS` en `Codigo.gs`.
 
-## Pendientes de cada persona en Claude (`claude/`)
+## Pendientes de cada persona en Claude (`claude/pendientes-mkt/`)
 
-- `panel.html`: panel instalable desde la aplicación de Claude (https://claude.ai/artifact/PoroDPMmqRvYAxgCUg7DLf).
-  Lee la hoja cada minuto con el conector de Google Sheets de quien lo usa, sin tocar el script de Google. Pregunta una
-  vez quién usa la computadora y muestra solo sus pendientes. Es de solo lectura.
-- `plugin/`: skill `pendientes-mkt` para pedir los pendientes conversando con Claude.
-- Cada persona necesita el conector Google Sheets conectado y acceso a la hoja.
+Extensión de Claude Code: un panel al lado del chat con los pendientes de una sola persona y avisos cuando le asignan algo. Lee la
+hoja con el conector de Google Sheets, sin tocar el script de Google. Pruebas: `claude plugin test claude/pendientes-mkt`.
 
 ## Aplicación para Windows (`app/`)
 

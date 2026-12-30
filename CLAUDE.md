@@ -44,3 +44,7 @@ Responder siempre en español.
 ## Referencias
 
 - `configuracion-meta.md`: cuentas publicitarias, páginas e Instagram configurados.
+- Skill de pauta de Andrés: carpeta `Edit Claude` (renombrada), en la PC del usuario:
+  `D:\SynologyDrive\ONE\MARKETING DISEÑOS\Editables\AI\Redes editable\2027\Pautas\Edit Claude`.
+  Es una ruta local: desde la nube no se abre directamente. Si se necesita el skill y no hay
+  acceso a esa carpeta, pedir al usuario que adjunte el archivo o comparta un enlace de Synology.
